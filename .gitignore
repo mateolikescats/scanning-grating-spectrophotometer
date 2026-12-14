@@ -10,7 +10,6 @@ build/
 
 # PlatformIO / editores
 .pio/
-.vscode/
 .idea/
 
 # Python
