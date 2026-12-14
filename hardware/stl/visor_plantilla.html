@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Espectrofotómetro de barrido: modelo 3D (planes A y B)</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#f4f3ef;font-family:system-ui,sans-serif;color:#222}
+  canvas{display:block;width:100%;height:100%;touch-action:none}
+  #ui{position:absolute;top:10px;left:10px;background:rgba(255,255,255,.94);border:1px solid #ccc;border-radius:8px;padding:10px 12px;font-size:13px;width:300px;line-height:1.5}
+  #ui button{margin:2px 2px 2px 0;padding:3px 8px;border:1px solid #999;border-radius:6px;background:#fff;color:#222;cursor:pointer}
+  #ui button.on{background:#2b5fa5;color:#fff;border-color:#2b5fa5}
+  #ui input[type=range]{width:100%}
+  #ui .dis{opacity:.4}
+  #calc{margin-top:6px;font-size:12px;border-top:1px solid #ddd;padding-top:4px}
+  .ok{color:#1a7f37}.bad{color:#c0262d}
+  #info{position:absolute;bottom:10px;left:10px;background:rgba(255,255,255,.94);border:1px solid #ccc;border-radius:8px;padding:6px 10px;font-size:12px;max-width:62%}
+  #err{position:absolute;top:40%;left:0;right:0;text-align:center;color:#c0262d;font-size:15px;pointer-events:none}
+  .lbl{position:absolute;pointer-events:none;font-size:11.5px;background:rgba(255,255,255,.85);padding:1px 5px;border-radius:4px;white-space:nowrap;transform:translate(-50%,-100%)}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="labels"></div>
+<div id="ui">
+  <b>Modelo 3D (mm)</b> <button id="fold" style="float:right;padding:0 7px">–</button><br><span style="font-size:11.5px;color:#555">arrastrar = girar · clic derecho = mover · rueda = zoom</span><div id="body">
+  Plan: <button data-plan="A" class="on">A: sin lupa</button><button data-plan="B">B: con lupa</button><br>
+  Rejilla: <button data-n="500" class="on">500 l/mm</button><button data-n="600">600 l/mm</button><br>
+  <div id="fbox" class="dis">Focal de la lupa f: <span id="fv"></span> mm
+  <input id="f" type="range" min="40" max="60" step="0.5" disabled></div>
+  Detector en: <span id="lv">550 nm</span>
+  <input id="lam" type="range" min="0" max="720" step="10" value="550">
+  Cubeta en el haz: <span id="cvv">1</span>
+  <input id="car" type="range" min="1" max="6" step="1" value="1">
+  <label><input id="walls" type="checkbox" checked> Paredes</label>
+  <label><input id="lid" type="checkbox" checked> Tapa LED</label>
+  <label><input id="lab" type="checkbox" checked> Etiquetas</label>
+  <div id="calc"></div>
+</div></div>
+<div id="info">x a lo largo del haz (0 = cara interior de la pared frontal) · y lateral (0 = eje; negativo hacia la pared B, la de los agujeros) · z desde el piso. Las piezas 01–09 son los STL de <code>stl/</code>; el Case es el del thing 2543293. Archivo autocontenido: no necesita internet.</div>
+<div id="err"></div>
+<script>
+/*__DATOS__*/
+</script>
+<script>
+(function(){
+const err = m => { document.getElementById('err').textContent = m; };
+try {
+if (!window.META || !window.MALLAS) { err('Faltan los datos: corre  python hardware/stl/generar_stl.py'); return; }
+const Q = META;
+const S = { plan:'A', N:Q.N, f:Q.f, lam:550, car:1, walls:true, lid:true, labels:true };
+
+// ---------- matrices 4x4 (columna mayor)
+const I4 = () => { const m = new Float32Array(16); m[0]=m[5]=m[10]=m[15]=1; return m; };
+function mul(a,b){ const o=new Float32Array(16); for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s;} return o; }
+function persp(fy,as,n,f){ const t=1/Math.tan(fy/2), m=new Float32Array(16); m[0]=t/as;m[5]=t;m[10]=(f+n)/(n-f);m[11]=-1;m[14]=2*f*n/(n-f); return m; }
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]], cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const norm=a=>{const l=Math.hypot(...a)||1;return [a[0]/l,a[1]/l,a[2]/l];}, dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+function lookAt(e,c,u){ const z=norm(sub(e,c)), x=norm(cross(u,z)), y=cross(z,x), m=I4();
+  m[0]=x[0];m[4]=x[1];m[8]=x[2];m[1]=y[0];m[5]=y[1];m[9]=y[2];m[2]=z[0];m[6]=z[1];m[10]=z[2];
+  m[12]=-dot(x,e);m[13]=-dot(y,e);m[14]=-dot(z,e); return m; }
+function trans(x,y,z){ const m=I4(); m[12]=x;m[13]=y;m[14]=z; return m; }
+function rotZ(a,cx,cy){ const c=Math.cos(a),s=Math.sin(a),m=I4(); m[0]=c;m[1]=s;m[4]=-s;m[5]=c; m[12]=cx-c*cx+s*cy; m[13]=cy-s*cx-c*cy; return m; }
+
+// ---------- WebGL
+const cv = document.getElementById('cv');
+const gl = cv.getContext('webgl',{antialias:true}) || cv.getContext('experimental-webgl');
+if (!gl) { err('Este visor necesita WebGL y el navegador no lo ofrece.'); return; }
+function sh(t,src){ const s=gl.createShader(t); gl.shaderSource(s,src); gl.compileShader(s); if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+const prog = gl.createProgram();
+gl.attachShader(prog, sh(gl.VERTEX_SHADER,
+ 'attribute vec3 p; attribute vec3 n; uniform mat4 VP, Mdl; varying vec3 vn;'+
+ 'void main(){ vn=(Mdl*vec4(n,0.0)).xyz; gl_Position=VP*Mdl*vec4(p,1.0); }'));
+gl.attachShader(prog, sh(gl.FRAGMENT_SHADER,
+ 'precision mediump float; uniform vec4 col; uniform float lit; varying vec3 vn;'+
+ 'void main(){ if(lit<0.5){gl_FragColor=col;return;} vec3 N=normalize(vn); if(!gl_FrontFacing) N=-N;'+
+ ' float d=0.42+0.5*max(dot(N,normalize(vec3(0.35,0.55,0.8))),0.0)+0.22*max(dot(N,normalize(vec3(-0.6,-0.3,0.25))),0.0);'+
+ ' gl_FragColor=vec4(col.rgb*min(d,1.1),col.a); }'));
+gl.linkProgram(prog); if(!gl.getProgramParameter(prog,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+gl.useProgram(prog);
+const A_p=gl.getAttribLocation(prog,'p'), A_n=gl.getAttribLocation(prog,'n');
+const U={VP:gl.getUniformLocation(prog,'VP'),Mdl:gl.getUniformLocation(prog,'Mdl'),col:gl.getUniformLocation(prog,'col'),lit:gl.getUniformLocation(prog,'lit')};
+gl.enable(gl.DEPTH_TEST); gl.clearColor(0.957,0.953,0.937,1);
+gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+function dec(b,T){ const s=atob(b),u=new Uint8Array(s.length); for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i); return new T(u.buffer); }
+const meshes = MALLAS.map(m=>{
+  const v=dec(m.v,Float32Array), t=dec(m.t,Uint32Array), nt=t.length/3;
+  const P=new Float32Array(nt*9), N=new Float32Array(nt*9);
+  for(let i=0;i<nt;i++){
+    const a=t[3*i]*3,b=t[3*i+1]*3,c=t[3*i+2]*3;
+    const A=[v[a],v[a+1],v[a+2]],B=[v[b],v[b+1],v[b+2]],C=[v[c],v[c+1],v[c+2]];
+    const n=norm(cross(sub(B,A),sub(C,A)));
+    P.set(A,9*i);P.set(B,9*i+3);P.set(C,9*i+6);
+    for(let k=0;k<3;k++)N.set(n,9*i+3*k);
+  }
+  const bp=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,bp); gl.bufferData(gl.ARRAY_BUFFER,P,gl.STATIC_DRAW);
+  const bn=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,bn); gl.bufferData(gl.ARRAY_BUFFER,N,gl.STATIC_DRAW);
+  const c=m.c; return {name:m.n,g:m.g,o:m.o,bp,bn,count:nt*3,col:[(c>>16&255)/255,(c>>8&255)/255,(c&255)/255,m.o]};
+});
+const lineBuf=gl.createBuffer(), zeroBuf=gl.createBuffer();
+
+// ---------- cámara
+const cam={tx:105,ty:-5,tz:25,r:470,az:-2.05,el:0.72};
+let VP=I4();
+function updateCam(){
+  const W=cv.clientWidth,H=cv.clientHeight; if(cv.width!==W*devicePixelRatio){cv.width=W*devicePixelRatio;cv.height=H*devicePixelRatio;}
+  const e=[cam.tx+cam.r*Math.cos(cam.el)*Math.cos(cam.az),cam.ty+cam.r*Math.cos(cam.el)*Math.sin(cam.az),cam.tz+cam.r*Math.sin(cam.el)];
+  const pr=persp(0.7,W/H,2,5000); pr[8]=-(document.getElementById('body').style.display==='none'?0:Math.min(0.45,330/W)); VP=mul(pr,lookAt(e,[cam.tx,cam.ty,cam.tz],[0,0,1]));
+  return e;
+}
+let drag=null;
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,pan:e.button===2||e.shiftKey};cv.setPointerCapture(e.pointerId);});
+cv.addEventListener('pointerup',()=>drag=null);
+cv.addEventListener('pointermove',e=>{
+  if(!drag)return; const dx=e.clientX-drag.x, dy=e.clientY-drag.y; drag.x=e.clientX; drag.y=e.clientY;
+  if(drag.pan){ const k=cam.r*0.0016, sa=Math.sin(cam.az), ca=Math.cos(cam.az);
+    cam.tx+= k*(dx*sa) - k*dy*(-ca*Math.sin(cam.el)); cam.ty+= k*(-dx*ca) - k*dy*(-sa*Math.sin(cam.el)); cam.tz+= k*dy*Math.cos(cam.el); }
+  else { cam.az-=dx*0.008; cam.el=Math.max(-1.45,Math.min(1.45,cam.el+dy*0.008)); }
+});
+cv.addEventListener('wheel',e=>{e.preventDefault(); cam.r=Math.max(40,Math.min(2000,cam.r*Math.exp(e.deltaY*0.001)));},{passive:false});
+
+// ---------- etiquetas
+const labDiv=document.getElementById('labels'), labels=[];
+function label(text,pos,color,g){ const d=document.createElement('div'); d.className='lbl'; d.textContent=text; d.style.color=color||'#111'; labDiv.appendChild(d); const L={d,pos,g}; labels.push(L); return L; }
+const zA=Q.zAx, L=Q.L;
+label('Pared B: agujeros de las barras (a la mitad)',[L/2,Q.yB-8,0],'#5a4a20','walls');
+label('Taladrar Ø'+Q.eje_D+': eje a '+zA+' mm del piso y '+(-Q.yB)+' mm de la pared B',[-Q.mdf,0,zA+14],'#c0262d','walls');
+label('Pasacables Ø'+Q.pasa_D+': x = '+Q.pasa_x+', '+Q.pasa_z+' mm del piso',[Q.pasa_x,Q.yB-Q.mdf,Q.pasa_z+18],'#c0262d','walls');
+label('MDF 5 mm · interior '+L.toFixed(1)+' × '+L.toFixed(1),[L/2,Q.yA+8,Q.alto_ext],'#5a4a20','walls');
+label('Amarilla: rejilla en x = '+Q.x_amarilla.toFixed(1),[Q.x_amarilla,-40,86],'#7a5a00');
+label('08 · portarrejilla: ventana de '+Q.ventana_rejilla+' mm; lámina pegada en la cara del detector',[Q.x_amarilla-6,0,zA+30],'#5b1f8a');
+label('Naranja: lupa en x = '+Q.x_lente.toFixed(1)+' (plan B)',[Q.x_lente,-40,74],'#9a3c00','B');
+label('LED 10 mm + TSL2561 de referencia',[Q.x_slit-20,8,zA+26],'#2a2a80');
+label('Rendija 0,5 mm',[Q.x_slit,-12,zA-20],'#111');
+label('Carrusel: STP-42D166 (1,8°) + ITR9608',[Q.x_cub,Q.y_car+45,95],'#1d3f7a');
+label('Actuador 28BYJ-48 + cremallera 09',[Q.xd-20,Q.yc+20,40],'#1f6b40');
+const detLab=label('',[0,0,0],'#2a2a80');
+
+// ---------- estado y cálculo
+const th=l=>Math.asin(l*1e-6*S.N);
+let G={detF:I4(),detM:I4(),car:I4()}, carAng=0, rays=[];
+function compute(){
+  const c=document.getElementById('calc'); let html='', xd=Q.xd, dx=0, yOf;
+  if(S.plan==='A'){
+    const D=Q.xd-Q.x_amarilla; yOf=l=>-D*Math.tan(th(l));
+    html+='Rejilla → detector: '+D.toFixed(1)+' mm (sin lente: y = −D·tanθ)<br>';
+  } else {
+    const s=Q.x_lente-Q.x_slit;
+    if(s<=S.f*1.01){ c.innerHTML='<span class=bad>s ≤ f: no hay imagen real</span>'; rays=[]; return; }
+    const v=1/(1/S.f-1/s); xd=Q.x_lente+v; dx=xd-Q.xd; yOf=l=>-v*Math.tan(th(l));
+    html+='s = '+s.toFixed(1)+' · v = '+v.toFixed(1)+' · detector en x = '+xd.toFixed(1)+'<br>';
+    html+=(Math.abs(dx)<=10?'<span class=ok>Ajuste en las ranuras de la base: '+dx.toFixed(1)+' mm (±10)</span>'
+                            :'<span class=bad>Fuera de las ranuras de la base ('+dx.toFixed(1)+' mm)</span>')+'<br>';
+    const back=L-(xd+6);
+    html+=(back>=0?'<span class=ok>Margen a la pared del fondo: '+back.toFixed(1)+' mm</span>'
+                  :'<span class=bad>No cabe: faltan '+(-back).toFixed(1)+' mm</span>')+'<br>';
+  }
+  { const xg=Q.x_amarilla, Lt=Q.x_amarilla+3.5+Q.pvc_largo-xg, ri=Q.pvc_Di/2, w=Q.ventana_rejilla;
+    const tr=l=>Math.max(0,Math.min(1,(ri+w/2-Lt*Math.tan(th(l)))/w));
+    let lim=0; for(let l=400;l<=800;l++){ if(tr(l)<0.999){lim=l;break;} }
+    const l0=S.lam||550;
+    html+='Tubo PVC ('+Q.pvc_largo+' mm): pasa '+Math.round(100*tr(l0))+'% a '+l0+' nm; completo hasta '+(lim||'>800')+' nm<br>';
+    if(S.plan==='B') html+='<span class=bad>Plan B: la lupa queda dentro del tubo; habría que acortarlo</span><br>'; }
+  html+='Posición lateral: 400 nm '+(-yOf(400)).toFixed(1)+' · 550 nm '+(-yOf(550)).toFixed(1)+' · 700 nm '+(-yOf(700)).toFixed(1)+' mm<br>';
+  const ys=S.lam?yOf(S.lam):0, dy=ys-Q.ys0, ye=Q.ye0+dy, end=ye+Q.rack_len;
+  const guia=Q.yc+29.95, pin=Q.y_pinon_act;
+  const g0=Q.yc-29.95;
+  if(ye+12>g0) html+='<span class=bad>El carro choca con el Case</span>';
+  else if(end>Q.yA-0.5) html+='<span class=bad>La cremallera choca con la pared A</span>';
+  else if(end<pin+7) html+='<span class=bad>La cremallera se sale del piñón</span>';
+  else if(end<guia) html+='<span class=ok>Cremallera engranada</span> (sale '+(guia-end).toFixed(1)+' mm de la guía del Case)';
+  else html+='<span class=ok>Cremallera guiada</span> · holgura: '+(end-guia).toFixed(1)+' mm tras la guía, '+(Q.yA-end).toFixed(1)+' mm a la pared A, carro a '+(g0-ye-12).toFixed(1)+' mm del Case';
+  c.innerHTML=html;
+  G.detF=trans(dx,0,0); G.detM=trans(dx,dy,0);
+  detLab.pos=[xd,ys,zA+22]; detLab.d.textContent='TSL2561 principal + rendija · '+(S.lam?S.lam+' nm':'orden 0');
+  // rayos
+  rays=[]; const P=(a,b,col)=>rays.push([a,b,col]);
+  P([Q.x_slit,0,zA],[Q.x_amarilla,0,zA],[1,0.69,0]);
+  P([Q.x_amarilla,0,zA],[xd,0,zA],[0.55,0.55,0.55]);
+  [[400,[0.42,0.24,0.94]],[550,[0.18,0.68,0.23]],[700,[0.88,0.15,0.16]]].forEach(([l,col])=>{
+    if(S.plan==='A') P([Q.x_amarilla,0,zA],[xd,yOf(l),zA],col);
+    else { const yl=-(Q.x_lente-Q.x_amarilla)*Math.tan(th(l)); P([Q.x_amarilla,0,zA],[Q.x_lente,yl,zA],col); P([Q.x_lente,yl,zA],[xd,yOf(l),zA],col); }
+  });
+  const arr=[]; rays.forEach(r=>arr.push(...r[0],...r[1]));
+  gl.bindBuffer(gl.ARRAY_BUFFER,lineBuf); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(arr),gl.DYNAMIC_DRAW);
+}
+function visible(g){
+  if(g==='walls') return S.walls; if(g==='lid') return S.lid;
+  if(g==='A'||g==='B') return S.plan===g; return true;
+}
+function draw(){
+  const eye=updateCam();
+  gl.viewport(0,0,cv.width,cv.height); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.uniformMatrix4fv(U.VP,false,VP); gl.uniform1f(U.lit,1);
+  const target=-(S.car-1)*Math.PI/3; carAng+=(target-carAng)*0.1; G.car=rotZ(carAng,Q.x_cub,Q.y_car);
+  const mdl=g=>G[g]||I4();
+  const bind=m=>{ gl.bindBuffer(gl.ARRAY_BUFFER,m.bp); gl.enableVertexAttribArray(A_p); gl.vertexAttribPointer(A_p,3,gl.FLOAT,false,0,0);
+                  gl.bindBuffer(gl.ARRAY_BUFFER,m.bn); gl.enableVertexAttribArray(A_n); gl.vertexAttribPointer(A_n,3,gl.FLOAT,false,0,0); };
+  gl.depthMask(true);
+  for(const m of meshes){ if(m.o<1||!visible(m.g))continue; bind(m); gl.uniformMatrix4fv(U.Mdl,false,mdl(m.g)); gl.uniform4fv(U.col,m.col); gl.drawArrays(gl.TRIANGLES,0,m.count); }
+  // rayos (sin iluminación)
+  gl.uniform1f(U.lit,0); gl.uniformMatrix4fv(U.Mdl,false,I4());
+  gl.bindBuffer(gl.ARRAY_BUFFER,lineBuf); gl.vertexAttribPointer(A_p,3,gl.FLOAT,false,0,0);
+  gl.disableVertexAttribArray(A_n); gl.vertexAttrib3f(A_n,0,0,1);
+  rays.forEach((r,i)=>{ gl.uniform4f(U.col,r[2][0],r[2][1],r[2][2],1); gl.drawArrays(gl.LINES,2*i,2); });
+  gl.uniform1f(U.lit,1);
+  // transparentes, de atrás hacia adelante
+  gl.depthMask(false);
+  const tr=meshes.filter(m=>m.o<1&&visible(m.g));
+  for(const m of tr){ bind(m); gl.uniformMatrix4fv(U.Mdl,false,mdl(m.g)); gl.uniform4fv(U.col,m.col); gl.drawArrays(gl.TRIANGLES,0,m.count); }
+  gl.depthMask(true);
+  // etiquetas
+  const W=cv.clientWidth,H=cv.clientHeight;
+  for(const l of labels){
+    const on=S.labels&&(!l.g||visible(l.g)); if(!on){l.d.style.display='none';continue;}
+    const p=l.pos, x=VP[0]*p[0]+VP[4]*p[1]+VP[8]*p[2]+VP[12], y=VP[1]*p[0]+VP[5]*p[1]+VP[9]*p[2]+VP[13], w=VP[3]*p[0]+VP[7]*p[1]+VP[11]*p[2]+VP[15];
+    if(w<=0){l.d.style.display='none';continue;}
+    l.d.style.display='block'; l.d.style.left=((x/w*0.5+0.5)*W)+'px'; l.d.style.top=((1-(y/w*0.5+0.5))*H)+'px';
+  }
+  requestAnimationFrame(draw);
+}
+
+// ---------- interfaz
+const $=id=>document.getElementById(id);
+$('fold').onclick=()=>{const b=$('body'),h=b.style.display==='none'; b.style.display=h?'':'none'; $('fold').textContent=h?'–':'+';};
+$('f').value=S.f; $('fv').textContent=S.f;
+document.querySelectorAll('button[data-plan]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('button[data-plan]').forEach(x=>x.classList.toggle('on',x===b)); S.plan=b.dataset.plan;
+  $('f').disabled=S.plan!=='B'; $('fbox').classList.toggle('dis',S.plan!=='B'); compute(); });
+document.querySelectorAll('button[data-n]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('button[data-n]').forEach(x=>x.classList.toggle('on',x===b)); S.N=+b.dataset.n; compute(); });
+$('f').oninput=e=>{S.f=+e.target.value; $('fv').textContent=S.f; compute();};
+$('lam').oninput=e=>{S.lam=+e.target.value; $('lv').textContent=S.lam?S.lam+' nm':'orden 0'; compute();};
+$('car').oninput=e=>{S.car=+e.target.value; $('cvv').textContent=S.car;};
+$('walls').onchange=e=>S.walls=e.target.checked;
+$('lid').onchange=e=>S.lid=e.target.checked;
+$('lab').onchange=e=>S.labels=e.target.checked;
+compute(); requestAnimationFrame(draw);
+window.__visor={S,meshes,compute};
+} catch(e){ err('Error del visor: '+e.message); console.error(e); }
+})();
+</script>
+</body>
+</html>

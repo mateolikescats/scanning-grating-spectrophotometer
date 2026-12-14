@@ -1,0 +1,32 @@
+# firmware STM32
+build/
+*.o
+*.d
+*.elf
+*.bin
+*.hex
+*.map
+*.lst
+
+# PlatformIO / editores
+.pio/
+.vscode/
+.idea/
+
+# Python
+__pycache__/
+*.pyc
+
+# LaTeX
+*.aux
+*.log
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.bbl
+*.blg
+
+# privado: historial completo de la conversación (queda solo en local)
+docs/historial/

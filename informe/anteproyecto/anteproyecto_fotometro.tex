@@ -1,0 +1,312 @@
+\documentclass[11pt,letterpaper]{article}
+
+% ===========================================================================
+% Paquetes
+% ===========================================================================
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noshorthands,es-tabla]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm, headheight=15pt]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage[table]{xcolor}
+\usepackage{caption}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage[most]{tcolorbox}
+\usepackage{enumitem}
+\usepackage{url}
+\usepackage{hyperref}
+\usepackage{microtype}
+
+% ===========================================================================
+% Plantilla: colores institucionales, títulos, encabezados y leyendas
+% ===========================================================================
+\definecolor{verdeunal}{HTML}{4A7729}
+\definecolor{verdeclaro}{HTML}{94B43B}
+\definecolor{grisunal}{HTML}{4D5156}
+
+\hypersetup{colorlinks=true, linkcolor=verdeunal, citecolor=verdeunal, urlcolor=verdeunal,
+  pdftitle={Anteproyecto: fotómetro automatizado con control inalámbrico},
+  pdfauthor={Mateo Quiceno Zapata, Viena Catalina Cortecero}}
+
+\titleformat{\section}{\Large\bfseries\color{verdeunal}}{\thesection}{0.7em}{}[{\color{verdeclaro}\titlerule[1pt]}]
+\titlespacing*{\section}{0pt}{16pt}{8pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{grisunal}Instrumentación Virtual}
+\fancyhead[R]{\small\color{grisunal}Anteproyecto -- Fotómetro automatizado}
+\fancyfoot[C]{\small\color{grisunal}\thepage}
+\renewcommand{\headrule}{{\color{verdeclaro}\hrule height 0.8pt}}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\captionsetup{font=small, labelfont={bf,color=verdeunal}, skip=4pt}
+\setlist{itemsep=2pt, topsep=4pt}
+\renewcommand{\arraystretch}{1.15}
+\newcommand{\encabezado}{\rowcolor{verdeunal!15}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcommand{\aprox}{$\sim$}
+
+\newtcolorbox{resumenbox}[1]{colback=verdeunal!5, colframe=verdeunal, fonttitle=\bfseries,
+  title=#1, arc=2pt, boxrule=0.8pt, left=6pt, right=6pt}
+\newtcolorbox{extensionbox}[1]{colback=grisunal!5, colframe=grisunal, fonttitle=\bfseries,
+  title=#1, arc=2pt, boxrule=0.8pt, left=6pt, right=6pt}
+
+\graphicspath{{figuras/}}
+\setlength{\emergencystretch}{3em}
+
+% Bloque del diagrama: x, y, ancho, alto (unidades del dibujo), nombre, función, estilo
+\newcommand{\blk}[7]{%
+  \draw[#7, rounded corners=3pt] (#1,#2) rectangle ++(#3,#4);
+  \node[align=center, font=\scriptsize] at ({#1+#3/2},{#2+#4/2})
+    {\textbf{#5}\\[-1pt]#6};}
+
+\begin{document}
+
+\begin{titlepage}
+\centering
+\includegraphics[width=3.4cm]{escudo_unal.png}\par\vspace{0.6cm}
+{\Large\bfseries\color{grisunal} Universidad Nacional de Colombia\par}
+\vspace{0.15cm}
+{\large\color{grisunal} Sede Medellín\par}
+\vspace{1.2cm}
+{\color{verdeclaro}\rule{\linewidth}{1.2pt}}\par\vspace{0.4cm}
+{\large\scshape\color{verdeunal} Instrumentación Virtual\par}
+\vspace{0.3cm}
+{\huge\bfseries Anteproyecto\par}
+\vspace{0.2cm}
+{\LARGE Sistema automatizado de calibración y medición fotométrica de colorantes con control inalámbrico y módulo óptico intercambiable\par}
+\vspace{0.4cm}
+{\color{verdeclaro}\rule{\linewidth}{1.2pt}}\par
+\vspace{1.2cm}
+{\Large Mateo Quiceno Zapata \qquad Viena Catalina Cortecero\par}
+\vspace{0.4cm}
+{\large Noviembre de 2026\par}
+\vfill
+\begin{resumenbox}{Resumen}
+\small
+Se propone un equipo de bajo costo que, una vez cargadas las cubetas, ejecuta desde un celular o un computador la calibración con al menos 3 patrones y la medición de 2 muestras adicionales. Un STM32 controla un carrusel de 6 posiciones y una apertura variable, y adquiere la señal de un detector con LED y fotodiodo. Un ESP32 lleva el control y los resultados por Wi-Fi. Como caso de aplicación se usará el colorante alimentario azul brillante (E133), y se evaluarán las características estáticas y dinámicas del sistema, junto con su análisis de error.
+\end{resumenbox}
+\end{titlepage}
+
+\section{Descripción del problema}
+Medir la concentración de una sustancia por absorbancia exige repetir a mano una secuencia en la que cada paso puede introducir error. El operador debe colocar el blanco y cada patrón, registrar las lecturas, construir la curva de calibración y luego medir las muestras.
+
+Esa operación manual consume tiempo y dificulta repetir las condiciones de cada medida. Además, los equipos comerciales con carga automática de muestras no suelen estar al alcance de un laboratorio de enseñanza.
+
+Este proyecto propone un equipo de bajo costo que, una vez cargadas las cubetas, ejecute todo el proceso desde un celular o un computador: calibra con al menos 3 patrones y mide 2 muestras adicionales. Como caso de aplicación se usará el colorante alimentario azul brillante (E133), que se consigue fácilmente, no requiere reactivos y absorbe cerca de 630~nm.
+
+Existen trabajos de bajo costo con fines parecidos: fotómetros y colorímetros basados en LED \cite{kanna,kurata,pereira,anzalone}, equipos con enlace inalámbrico \cite{kanna,laganovska} y espectrómetros con el sensor TCD1304 \cite{ineo,iowa}.
+
+\section{Objetivos}
+\begin{resumenbox}{Objetivo general}
+Desarrollar un sistema fotométrico automatizado, calibrado mediante actuadores y operado de forma inalámbrica, para medir la concentración de sustancias en solución y evaluar sus características metrológicas.
+\end{resumenbox}
+
+
+\textbf{Objetivos específicos.}
+\begin{enumerate}
+  \item Diseñar e implementar un carrusel de 6 posiciones con motor paso a paso y sensor de referencia, controlado por un STM32, que lleve cada cubeta al camino óptico.
+  \item Implementar una apertura variable accionada por servomotor que ajuste automáticamente el nivel de luz según el blanco y el patrón más concentrado.
+  \item Diseñar la cadena de detección con LED, fotodiodo, amplificador de transimpedancia y conversión analógica a digital.
+  \item Programar en el STM32 la secuencia automática de calibración y medición, con cálculo de absorbancia, regresión lineal y estado visible en un display local.
+  \item Desarrollar con un ESP32 una interfaz inalámbrica que inicie los procesos, muestre resultados en tiempo real y exporte los datos.
+  \item Caracterizar el sistema de medición: características estáticas y dinámicas, y análisis de error.
+\end{enumerate}
+
+\begin{extensionbox}{Posible generalización}
+Si el tiempo lo permite, el problema puede generalizarse de la medida a una sola longitud de onda a la obtención del espectro completo, reemplazando el detector por un módulo con rendija, rejilla de difracción y sensor CCD lineal TCD1304.
+\end{extensionbox}
+
+\clearpage
+\section{Diagrama de bloques}
+El STM32 controla los actuadores y procesa la medida, mientras el ESP32 conecta el equipo con el usuario (Fig.~\ref{fig:bloques}).
+
+\begin{center}
+\begin{tikzpicture}[x=0.0215cm, y=-0.0215cm, >={Stealth[length=4pt]},
+    normal/.style={draw=grisunal, line width=0.5pt},
+    resalta/.style={draw=verdeunal, line width=0.9pt, fill=verdeunal!12},
+    control/.style={draw=grisunal, line width=0.7pt, fill=verdeclaro!15},
+    con/.style={draw=grisunal, line width=0.5pt}]
+  % Conectores
+  \draw[con, <->] (380,104) -- (380,144);
+  \draw[con, <->] (380,200) -- (380,240);
+  \draw[con, ->] (170,276) -- (146,276);
+  \draw[con, ->] (234,312) -- (234,352);
+  \draw[con, ->] (380,312) -- (380,352);
+  \draw[con, ->] (526,352) -- (526,312);
+  \draw[con, ->] (234,408) -- (234,448);
+  \draw[con, ->] (380,408) -- (380,448);
+  \draw[con, ->] (420,448) -- (420,428) -- (526,428) -- (526,408);
+  \draw[con, ->] (152,476) -- (170,476);
+  \draw[con, ->] (298,476) -- (316,476);
+  \draw[con, ->] (444,476) -- (462,476);
+  \draw[con, ->] (590,476) -- (608,476);
+  \draw[con, ->] (672,448) -- (672,276) -- (590,276);
+  % Etiquetas
+  \node[anchor=west, font=\scriptsize] at (388,124) {Wi-Fi, 2,4~GHz};
+  \node[anchor=west, font=\scriptsize] at (388,220) {UART, 921600 baudios};
+  \node[anchor=west, font=\scriptsize] at (678,336) {Al ADC};
+  \node[anchor=west, font=\scriptsize\bfseries] at (24,432) {Camino óptico};
+  % Bloques
+  \blk{240}{48}{280}{56}{Celular o computador}{Inicia procesos, ve resultados y exporta}{normal}
+  \blk{240}{144}{280}{56}{ESP32 DevKit V4}{Servidor web y puente de datos}{control}
+  \blk{170}{240}{420}{72}{STM32 Nucleo-F411RE}{Secuencia, ADC, absorbancia y regresión lineal\\[-1pt]Genera PWM, pulsos de paso y temporización}{control}
+  \blk{24}{248}{122}{56}{Display OLED}{I2C, 400~kHz}{normal}
+  \blk{170}{352}{128}{56}{Microservo}{PWM de 50~Hz}{normal}
+  \blk{316}{352}{128}{56}{NEMA 17}{A4988; 12~V, \aprox 1~A}{normal}
+  \blk{462}{352}{128}{56}{Sensor óptico}{Origen carrusel}{normal}
+  \blk{24}{448}{128}{56}{LED rojo}{\aprox 625~nm}{resalta}
+  \blk{170}{448}{128}{56}{Apertura}{Ajusta la luz}{normal}
+  \blk{316}{448}{128}{56}{Cubeta}{6 en el carrusel}{normal}
+  \blk{462}{448}{128}{56}{Fotodiodo}{Luz a corriente}{resalta}
+  \blk{608}{448}{128}{56}{Amplificador}{Transimpedancia}{resalta}
+  % Clave
+  \draw[resalta, rounded corners=1.5pt] (24,516) rectangle ++(14,14);
+  \node[anchor=west, font=\scriptsize] at (42,523) {Se reemplazan con el módulo CCD. Fotodiodo y amplificador van integrados en el OPT101.};
+  % Alimentación
+  \draw[draw=grisunal, fill=grisunal!8, rounded corners=3pt, line width=0.5pt] (24,544) rectangle ++(712,34);
+  \node[font=\scriptsize] at (380,561) {Alimentación: 12~V y 3~A para el motor; 5~V por USB o conversor opcional; 3,3~V desde las tarjetas};
+\end{tikzpicture}
+\captionsetup{type=figure}
+\caption{Diagrama de bloques de la solución, fase fotométrica.}
+\label{fig:bloques}
+\end{center}
+
+\begin{center}\begin{minipage}{\textwidth}
+\captionsetup{type=table}
+\caption{Función de cada bloque.}
+\small
+\begin{tabularx}{\textwidth}{P{4.6cm}L}
+\toprule
+\encabezado \textbf{Bloque} & \textbf{Función} \\
+\midrule
+Celular o computador & Página web para ingresar concentraciones, iniciar procesos, ver curvas y resultados, y exportar datos. \\
+ESP32 & Sirve la interfaz por Wi-Fi y traduce sus órdenes y datos al protocolo UART con el STM32. \\
+STM32 & Coordina la secuencia, adquiere la señal con ADC, resta la luz ambiente, calcula absorbancia y ajusta la curva. \\
+Motor y driver & Giran el carrusel para llevar cada cubeta al camino óptico. \\
+Sensor óptico & Marca el origen del carrusel para que las posiciones sean repetibles. \\
+Microservo y apertura & Regulan la luz que llega al detector según el blanco y el patrón más concentrado. \\
+LED rojo & Entrega luz modulada cerca del pico de absorción del colorante. \\
+Fotodiodo y amplificador (OPT101) & Convierten la luz transmitida en una tensión dentro del rango del ADC. \\
+Display OLED & Muestra localmente estado, posición y resultados. \\
+\bottomrule
+\end{tabularx}
+\end{minipage}\end{center}
+
+En la extensión, el LED, el fotodiodo y el amplificador se reemplazan por una fuente halógena, rendija, rejilla, lente y sensor CCD. El carrusel, el firmware principal y la interfaz se conservan.
+
+\section{Flujo de operación}
+El operador solo prepara y carga las cubetas; el resto se ordena desde la aplicación.
+\begin{enumerate}
+  \item \textbf{Carga manual:} se colocan blanco, patrones P1 a P3 y muestras M1 y M2 en el carrusel, y se ingresan en la aplicación las concentraciones de los patrones.
+  \item \textbf{Referencia:} el carrusel busca su posición de origen con el sensor óptico.
+  \item \textbf{Ajuste de luz:} con el blanco y el patrón más concentrado, el servo y la electrónica fijan el nivel de señal sin saturar el ADC.
+  \item \textbf{Calibración:} el sistema mide oscuridad y blanco, recorre P1 a P3 con N repeticiones, calcula la absorbancia y ajusta la curva por regresión lineal.
+  \item \textbf{Medición:} el carrusel lleva M1 y M2 al camino óptico y el sistema calcula su concentración con la curva.
+  \item \textbf{Resultados:} la aplicación y el display muestran el avance en tiempo real, y los datos se pueden exportar.
+  \item \textbf{Modo manual:} permite mover el carrusel, encender el LED y capturar la señal para las pruebas de caracterización.
+\end{enumerate}
+
+\section{Especificaciones técnicas preliminares}
+El equipo actualiza los resultados cada 100~ms aproximadamente. El motor se alimenta con una fuente externa de 12~V y 3~A; los 5~V de las tarjetas y el servo pueden venir de un cargador USB o, de forma opcional, de un conversor reductor conectado a esa fuente. Todos los valores son de diseño y se ajustarán con las pruebas.
+
+\textbf{Parámetros de medida.}
+\begin{itemize}
+  \item Carrusel: 6 posiciones (blanco, 3 patrones y 2 muestras), con cubetas de 10~mm de paso óptico.
+  \item Longitud de onda de trabajo: \aprox 625~nm, por confirmar midiendo el LED.
+  \item Actualización de resultados: \aprox 100~ms; el valor final se fijará midiendo ruido contra tiempo de actualización.
+\end{itemize}
+
+\begin{center}\begin{minipage}{\textwidth}
+\captionsetup{type=table}
+\caption{Componentes y valores eléctricos de diseño.}
+\small
+\begin{tabularx}{\textwidth}{P{1.9cm}LP{2.5cm}P{2.6cm}P{3.5cm}}
+\toprule
+\encabezado \textbf{Bloque} & \textbf{Componente} & \textbf{Tensión} & \textbf{Corriente} & \textbf{Frecuencia o temporización} \\
+\midrule
+Control & Nucleo-F411RE (STM32) & 3,3~V (lógica); 5~V de entrada & \aprox 100~mA & Hasta 100~MHz de núcleo; ADC de 12~bits \\
+Actuador 1 & NEMA 17 (17HD48002-22B) con driver A4988 (TAR-A4988) & 12~V en el driver; 3,06~V nominales de bobina & \aprox 1~A por fase, limitada en el driver (1,7~A nominales) & 200~pasos/rev; micropasos 1/16; \aprox 1~kHz de pulsos \\
+Actuador 2 & Microservo SG90 de apertura variable & 5~V & Hasta \aprox 0,7~A en pico & PWM de 50~Hz; pulso de 1 a 2~ms \\
+Referencia & Fotointerruptor de herradura ITR9608 & 3,3~V & \aprox 20~mA & Lectura digital \\
+Fuente de luz & LED rojo de 5~mm y alta intensidad (LED-5-RO-C), \aprox 625~nm por confirmar & \aprox 2~V en el LED & \aprox 20~mA & Modulación de \aprox 1~kHz \\
+Detección & Módulo OPT101 (CJMCU-101), con fotodiodo y amplificador de transimpedancia integrados & 3,3~V & $<$~5~mA & Muestreo $\geq$~10~kS/s; salida dentro del rango del ADC \\
+Display & OLED SSD1306 de 0,96 pulgadas por I2C & 3,3~V & \aprox 20~mA & I2C a 400~kHz \\
+Comunicación & ESP32 DevKit V4 & 3,3~V; 5~V de entrada & Hasta \aprox 500~mA en pico & UART a 921600~baudios; Wi-Fi a 2,4~GHz \\
+Potencia & Fuente de 12~V y 3~A (JY071260U); conversor reductor XL4005 opcional & 12~V; 5~V de salida con el conversor & 3~A en 12~V & Fuente y conversor conmutados \\
+\bottomrule
+\end{tabularx}
+\end{minipage}\end{center}
+
+\textbf{Módulo de extensión con CCD.} Sustituye la fuente y el detector, y conserva el resto del sistema.
+
+\begin{center}\begin{minipage}{\textwidth}
+\captionsetup{type=table}
+\caption{Valores preliminares del módulo de extensión.}
+\small
+\begin{tabularx}{\textwidth}{P{5.2cm}L}
+\toprule
+\encabezado \textbf{Parámetro} & \textbf{Valor preliminar} \\
+\midrule
+Sensor & TCD1304DG: 3648 elementos de 8~$\times$~200~$\mu$m \cite{toshiba} \\
+Alimentación del sensor & \aprox 4~V, con regulador dedicado para no saturar el ADC \cite{rossel} \\
+Reloj maestro & \aprox 2~MHz; datos a \aprox 500~kS/s \\
+Tiempo de integración & \aprox 10~ms, ajustable según la luz \\
+Fuente de luz & Bombillo halógeno de 12~V y 10~W (\aprox 0,83~A) \\
+Óptica & Rendija, rejilla de \aprox 1000~líneas/mm y lentes convergentes \\
+Calibración de longitud de onda & Líneas de un bombillo fluorescente (\aprox 436, 546 y 611~nm) \\
+Transmisión & \aprox 1024 puntos por espectro, agrupando píxeles \\
+\bottomrule
+\end{tabularx}
+\end{minipage}\end{center}
+
+\section{Características metrológicas a evaluar}
+El sistema se evaluará con patrones preparados y, si se consigue acceso, contra un espectrofotómetro de referencia de la universidad.
+
+\begin{center}\begin{minipage}{\textwidth}
+\captionsetup{type=table}
+\caption{Características por evaluar y método de obtención.}
+\small
+\begin{tabularx}{\textwidth}{P{1.8cm}P{5.2cm}L}
+\toprule
+\encabezado \textbf{Tipo} & \textbf{Característica} & \textbf{Cómo se obtendrá} \\
+\midrule
+Estática & Sensibilidad & Pendiente de la curva de calibración \\
+Estática & Linealidad y rango & Residuos de la regresión con diluciones adicionales \\
+Estática & Resolución y límite de detección & Ruido del blanco y pendiente de la curva \\
+Estática & Repetibilidad & Medidas repetidas de un mismo patrón \\
+Estática & Exactitud & Error frente a concentraciones conocidas o equipo de referencia \\
+Dinámica & Tiempo de respuesta & Escalón de luz al encender el LED \\
+Dinámica & Tiempo de asentamiento & Señal capturada después de mover el carrusel \\
+Dinámica & Deriva & Señal del blanco durante el calentamiento del LED \\
+Mecánica & Repetibilidad de posición & Variación de la señal al volver a una misma posición \\
+\bottomrule
+\end{tabularx}
+\end{minipage}\end{center}
+
+\begin{small}
+\raggedright
+\begin{thebibliography}{9}
+\setlength{\itemsep}{1pt}
+\bibitem{kanna} M. Kanna, W. Permwong y S. Somnam, ``Low-cost portable photometer using wi-fi--enabled microcontroller and silicon photodiode for iron and phosphorus determination,'' \emph{Asia-Pacific Journal of Science and Technology}, vol.~31, no.~4, 2026. \url{https://so01.tci-thaijo.org/index.php/APST/article/view/286024}
+\bibitem{kurata} K. Kurata, ``Open-source colorimeter assembled from laser-cut plates and plug-in circuits,'' \emph{HardwareX}, vol.~9, e00161, 2021. \url{https://pmc.ncbi.nlm.nih.gov/articles/PMC9041260}
+\bibitem{pereira} Pereira y Hosker, ``Low-cost ($<$\texteuro 5), open-source, potential alternative to commercial spectrophotometers,'' \emph{PLOS Biology}, 2019. \url{https://pmc.ncbi.nlm.nih.gov/articles/PMC6590830/}
+\bibitem{anzalone} Anzalone, Glover y Pearce, ``Open-source colorimeter,'' \emph{Sensors}, vol.~13, no.~4, pp.~5338--5346, 2013. \url{https://www.mdpi.com/1424-8220/13/4/5338}
+\bibitem{laganovska} K. Laganovska \emph{et al.}, ``Portable low-cost open-source wireless spectrophotometer for fast and reliable measurements,'' \emph{HardwareX}, vol.~7, e00108, 2020. \url{https://pmc.ncbi.nlm.nih.gov/articles/PMC9041175}
+\bibitem{ineo} ``Portable low-cost 3D printed VIS-NIR spectrometer using linear CCD sensor array,'' \emph{Workshop do INEO}, 2023. \url{https://www.even3.com.br/anais/workshop-do-ineo-2023/611750-portable-low-cost-3d-printed-vis-nir-spectrometer-using-linear-ccd-sensor-array}
+\bibitem{iowa} Iowa State University, Team SDDEC26-06, ``Cost-effective VIS-NIR spectrometer using a linear CCD sensor,'' proyecto de grado. \url{https://sddec26-06.sd.ece.iastate.edu/}
+\bibitem{toshiba} Toshiba, ``TCD1304DG,'' ficha de producto. \url{https://toshiba.semicon-storage.com/kr/semiconductor/product/linear-image-sensors/detail.TCD1304DG.html}
+\bibitem{rossel} E. Rossel, ``Driving circuit and PCB,'' TCD1304. \url{https://tcd1304.wordpress.com/driving-circuit-and-pcb/}
+\end{thebibliography}
+\end{small}
+
+\end{document}
