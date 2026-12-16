@@ -30,4 +30,4 @@ python hardware/generar_diagrama.py hardware/diagrama_conexiones.svg  # diagrama
 
 ## Estado
 
-Ver [docs/PLAN_ESTADO.md](docs/PLAN_ESTADO.md). Entrega: 16-dic-2026.
+Ver [docs/PLAN_ESTADO.md](docs/PLAN_ESTADO.md). Presentación de Taller V: jueves 17 o viernes 18-dic-2026; Instrumentación Virtual: 16-dic (por confirmar).

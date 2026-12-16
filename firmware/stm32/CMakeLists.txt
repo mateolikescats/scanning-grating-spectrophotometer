@@ -42,5 +42,16 @@ target_sources(${PROJECT_NAME} PRIVATE
     ${CMSIS_ROOT}/Device/ST/STM32F4xx/Source/Templates/system_stm32f4xx.c
 
     # Project modules: add each new .c here (main.c and startup are in cmake/files.cmake)
-    # ${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/system.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/system.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/uart.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/i2c.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/tsl2561.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/oled.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/motor_car.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/motor_sweep.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/itr.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/app.c
 )
+
+# libm (asinf, tanf, log10f...) after the objects, so the linker resolves them
+target_link_libraries(${PROJECT_NAME} m)

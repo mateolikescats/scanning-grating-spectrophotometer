@@ -23,7 +23,7 @@ Fuente: [didacticaselectronicas.com](https://www.didacticaselectronicas.com). Ex
 Además (I+D o ferretería): un disipador TO-220 para el LM317 de 5 V, un condensador electrolítico de 100 µF / 25 V para VMOT del A4988, resistencias (220 Ω, 1 kΩ, 10 kΩ y 68 Ω para el LM317 del LED), cables Dupont, ~14 tornillos M3 con tuerca y cuchillas para las rendijas.
 
 **Qué cambió desde la lista anterior:**
-- **OLED:** sale de la lista; ya lo tienes del parcial week-11.
+- **OLED:** sale de la lista; ya la tienes. Ahora es una de **1,3"** (casi siempre con controlador SH1106, no SSD1306).
 - **28BYJ-48:** no se compra. El barrido usa el de 5 V con ULN2003 que ya tienes, alimentado a 5 V desde los 12 V con el segundo LM317 (con disipador).
 - **A4988:** obligatorio: el STP-42D166 es bipolar (4 hilos, 0,7 A) y el ULN2003 no lo puede mover.
 - **LED de 12 V 1 W y LEDs de color de 1 W:** salen; la carcasa impresa es para el LED de 10 mm.
@@ -48,9 +48,10 @@ El mapa completo (pines, AF, relojes, diagrama y cableado) está en [PINES_NUCLE
 | Latido | PH1 (J1), conmutado por la interrupción de TIM9 |
 
 **Alimentación:**
-- **12 V del adaptador:** VMOT del A4988 (con el condensador de 100 µF pegado a sus pines), el LM317 del LED y el LM317 de 5 V.
+- **12 V del adaptador:** VMOT del A4988 (con el condensador de 100 µF pegado a sus pines), el LM317 del LED, el LM317 de 5 V y el LM2596.
 - **5 V (LM317 con disipador):** "+" del ULN2003 del 28BYJ-48 de 5 V. No lo saques del pin 5V de la Nucleo: el motor pide ~240 mA.
-- **Tierra común:** Nucleo, adaptador, A4988 y ULN2003.
+- **5 V del ESP32 (LM2596, módulo HW-155 CC/CV):** solo para el ESP32, por su pin 5V/VIN. Ajusta CV a 5,0 V en vacío antes de conectarlo y pon CC al máximo; la tercera perilla solo cambia los LEDs de carga. No conectes a la vez el USB del ESP32 y el VIN.
+- **Tierra común:** Nucleo, adaptador, A4988, ULN2003, LM2596 y ESP32.
 - **Nunca** conectes 12 V a un pin de la Nucleo.
 - **Nunca** desconectes el motor con el A4988 energizado: se daña.
 

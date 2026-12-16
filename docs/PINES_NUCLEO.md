@@ -79,13 +79,14 @@ En negrita, los que usa el espectrofotómetro.
 |---|---|---|---|
 | TSL2561 principal (GY-2561) | 3V3 de J2 | SCL, SDA. ADDR al aire → 0x39 | INT sin conectar (se lee por sondeo) |
 | TSL2561 de referencia | 3V3 | SCL, SDA. ADDR a GND → 0x29 | En los rieles de la carcasa del LED (`04`) |
-| OLED 0,96" | 3V3 | SCL, SDA → 0x3C | Opcional |
+| OLED 1,3" | 3V3 | SCL, SDA → 0x3C (algunas traen 0x3D) | Salida obligatoria para Taller V. Casi siempre usa **SH1106**, no SSD1306: el driver de la de 0,96" no sirve tal cual. Revisa el orden de los pines en la serigrafía: en muchas de 1,3" VCC y GND vienen al revés |
 | A4988 | VDD a 3V3. VMOT a 12 V con 100 µF / 25 V pegado a sus pines | STEP, DIR, EN. RESET unido a SLEEP. MS1–MS3 fijos con puentes a 3V3 o a GND según el micropaso | Identifica las dos bobinas del motor con el multímetro (los pares de hilos con continuidad) antes de conectar 1A/1B y 2A/2B |
 | ULN2003 + 28BYJ-48 | "+" a los 5 V del LM317 con disipador. "−" a GND | IN1–IN4 | Con 3,3 V en la entrada basta (ver V_I(on) en el datasheet del ULN2003) |
+| ESP32 (Virtual) | 5V/VIN desde el **LM2596 (HW-155)** a 5,0 V, alimentado de los 12 V. Nunca a la vez que su USB | RX2 (GPIO16) ← PC6, TX2 (GPIO17) → PC7, GND a J6-4 | En el HW-155: CV a 5,0 V **en vacío** antes de conectarlo, CC al máximo; la 3.ª perilla solo mueve los LEDs de carga. Ya trae 220 µF en la salida. Si el ESP32 está apagado, suelta PC6 |
 | ITR9608 (×2) | LED: +5V de J2 con 220 Ω | Colector con pull-up de 10 kΩ **a 3V3** → pin; emisor a GND | El pull-up va a 3V3, no a 5 V: así el pin nunca ve más de 3,3 V |
 | LED de medición | 12 V → LM317 como fuente de corriente → LED → colector del 2N2222; emisor a GND | Base desde PC4 con 1 kΩ | **R_set = 68 Ω** (1/4 W) entre OUT y ADJ: ~18 mA para un LED blanco de 10 mm de 20 mA. Al LM317 le quedan ~7,4 V y disipa ~0,14 W, sin disipador. Con 1 kΩ en la base, el 2N2222 queda saturado (β forzada ≈ 7) |
 
-**Tierra común:** GND de la Nucleo, el negativo del adaptador de 12 V, el A4988, el ULN2003 y los dos LM317. La Nucleo se alimenta por USB desde el PC; el adaptador de 12 V no va a ningún pin de la Nucleo.
+**Tierra común:** GND de la Nucleo, el negativo del adaptador de 12 V, el A4988, el ULN2003, los dos LM317, el LM2596 y el ESP32. La Nucleo se alimenta por USB desde el PC; el adaptador de 12 V no va a ningún pin de la Nucleo.
 
 **Pull-ups del I2C:** cada GY-2561 y el OLED suelen traer los suyos (4,7–10 kΩ). Con los 3 en paralelo quedan unos 2–3 kΩ, que está bien. Compruébalo: sin alimentar, mide la resistencia entre SDA y VCC de cada módulo. Si alguno no la trae y el total queda por encima de ~10 kΩ, pon 4,7 kΩ a 3V3.
 
@@ -112,7 +113,7 @@ flowchart LR
 
   I2C ---|"I2C 100 kHz"| TSLM["TSL2561 principal<br/>0x39, ADDR al aire"]
   I2C --- TSLR["TSL2561 referencia<br/>0x29, ADDR a GND"]
-  I2C -.- OLED["OLED 0x3C (opcional)"]
+  I2C --- OLED["OLED 1,3\" 0x3C (SH1106)"]
   V33 --- TSLM
   V33 --- TSLR
 
@@ -138,6 +139,8 @@ flowchart LR
   LM2 -->|"5 V"| ULN
 
   UART1 -.-|"fase 2"| ESP["ESP32 RX2/TX2"]
+  PSU -->|"12 V"| BUCK["LM2596 HW-155 a 5,0 V"]
+  BUCK -->|"5 V"| ESP
 ```
 
 ## 5. Protoboard ahora, Dupont en la caja

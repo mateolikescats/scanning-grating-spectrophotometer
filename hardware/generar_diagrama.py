@@ -1,8 +1,9 @@
 import sys
 out = []
-W, H = 1300, 1115
+W, H = 1300, 1300
 C = dict(v33='#c99700', v5='#f08c00', v12='#d62828', v5m='#8b5a2b', scl='#1c7ed6', sda='#2b8a3e',
-         itr='#0c8599', led='#c2255c', mot='#7048e8', uart='#495057', gnd='#111', coil='#555', hb='#e67700')
+         itr='#0c8599', led='#c2255c', mot='#7048e8', uart='#495057', gnd='#111', coil='#555', hb='#e67700',
+         v5e='#d9480f')
 
 def esc(s): return s.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
 def line(pts, col, w=2.6, dash=None):
@@ -36,8 +37,8 @@ def pinL(x, y, s): text(x + 6, y + 4, s, 10.5)          # etiqueta dentro, borde
 def pinR(x, y, s): text(x - 6, y + 4, s, 10.5, 'end')   # etiqueta dentro, borde derecho
 
 # ---------- zonas ----------
-out.append(f'<rect x="925" y="425" width="360" height="455" rx="10" fill="#fff0f0" stroke="#e5a0a0" stroke-dasharray="5 4"/>')
-text(1105, 873, 'Zona de 12 V: protoboard aparte, fuera de la caja', 11, 'middle', C['v12'], 'bold')
+out.append(f'<rect x="925" y="425" width="360" height="652" rx="10" fill="#fff0f0" stroke="#e5a0a0" stroke-dasharray="5 4"/>')
+text(1105, 418, 'Zona de 12 V: protoboard aparte, fuera de la caja', 11, 'middle', C['v12'], 'bold')
 text(W / 2, 30, 'Cableado del espectrofotómetro — Nucleo-F411RE', 20, 'middle', weight='bold')
 text(W / 2, 48, 'Sup. N = posición N (de izquierda a derecha) en la fila superior de la tarjeta. J1, J2, J3 y J6 = sus conectores. Etiquetas GND y 3V3: riel común.', 11.5, 'middle', '#555')
 
@@ -69,7 +70,7 @@ text(575, 221, 'SCL · 100 kHz', 10.5, 'middle', C['scl'], 'bold')
 text(575, 260, 'SDA', 10.5, 'middle', C['sda'], 'bold')
 def tsl(x, title, sub, addr_gnd, oled=False):
     w = 120 if oled else 140
-    box(x, 75, w, 75, title, sub, dashed=oled, ty=100)
+    box(x, 75, w, 75, title, sub, ty=100)
     names = ['VCC', 'GND', 'SCL', 'SDA'] + ([] if oled else ['ADDR'])
     for i, n in enumerate(names):
         px = x + 20 + 25 * i
@@ -88,7 +89,9 @@ def tsl(x, title, sub, addr_gnd, oled=False):
             text(ax, 168, '× al aire', 9.5, 'middle', '#c00')
 tsl(420, 'TSL2561 principal', '0x39 · viaja en el carro', False)
 tsl(600, 'TSL2561 referencia', '0x29 · carcasa del LED', True)
-tsl(780, 'OLED 0,96"', '0x3C · opcional', False, oled=True)
+tsl(780, 'OLED 1,3"', '0x3C · SH1106', False, oled=True)
+text(910, 96, 'Revisa la serigrafía: en las de 1,3"', 10, 'start', '#c00', italic=True)
+text(910, 110, 'VCC y GND a veces vienen al revés', 10, 'start', '#c00', italic=True)
 
 line([(290, 280), (395, 280)], C['hb']); text(400, 284, 'LED de la tarjeta · TIM9 (APB2, 100 MHz) conmuta PH1 en su interrupción', 10.5, 'start', C['hb'], 'bold')
 # ---------- ITR9608 ----------
@@ -172,15 +175,13 @@ pinR(700, 860, '+'); pinR(700, 880, '−'); pinR(700, 915, 'motor')
 line([(700, 880), (718, 880)], C['gnd'], 2); gnd(720, 880)
 line([(700, 915), (790, 915)], C['coil'], 4)
 box(790, 895, 125, 42, '28BYJ-48', 'conector de 5 hilos', ty=912)
-line([(950, 835), (770, 835), (770, 860), (700, 860)], C['v5m'])
-box(950, 812, 75, 48, 'LM317', '5 V · disipador', ty=831)
-text(946, 831, 'OUT', 9, 'end', '#333'); text(1029, 831, 'IN', 9, 'start', '#333')
-line([(1025, 835), (1100, 835)], C['v12'])
-text(860, 828, '5 V motor', 10.5, 'middle', C['v5m'], 'bold')
-text(1105, 852, 'R1, R2: calcúlalas para 5 V', 10, 'middle', '#555', italic=True)
+line([(700, 860), (1100, 860)], C['v12']); dot(1100, 860, C['v12'])
+text(900, 853, '12 V directo (28BYJ-48 de 12 V)', 10.5, 'middle', C['v12'], 'bold')
+text(1005, 880, '114 Ω por fase → ~105 mA', 10, 'middle', '#555', italic=True)
+text(1005, 894, 'IN1–IN4 = 0 en reposo', 10, 'middle', '#555', italic=True)
 
 # ---------- 12 V ----------
-line([(1100, 470), (1100, 835)], C['v12'], 3.4)
+line([(1100, 470), (1100, 975), (1080, 975)], C['v12'], 3.4)
 text(1112, 600, '12 V', 13, 'start', C['v12'], 'bold')
 box(1140, 440, 130, 60, 'Adaptador 12 V', '2 A', ty=465)
 line([(1140, 470), (1100, 470)], C['v12'], 3.4)
@@ -193,23 +194,35 @@ box(540, 970, 170, 60, 'ESP32 (fase 2, por J6)', None, dashed=True, ty=985)
 pinL(540, 1005, 'RX2 · GPIO16'); pinL(540, 1022, 'TX2 · GPIO17')
 line([(290, 990), (520, 990), (520, 1005), (540, 1005)], C['uart'], 2.2, '6 4')
 line([(290, 1010), (510, 1010), (510, 1022), (540, 1022)], C['uart'], 2.2, '6 4')
+pinR(710, 1000, 'GND'); pinR(710, 1018, '5V (VIN)')
 line([(710, 1000), (728, 1000)], C['gnd'], 2); gnd(730, 1000)
+# ---------- LM2596 (HW-155): solo para el ESP32 ----------
+box(915, 960, 165, 72, 'LM2596 (HW-155)', None, ty=1000)
+pinL(915, 975, 'OUT+'); pinL(915, 1018, 'OUT−'); pinR(1080, 975, 'IN+'); pinR(1080, 1018, 'IN−')
+line([(915, 975), (775, 975), (775, 1018), (710, 1018)], C['v5e'], 2.6)
+text(860, 968, '5,0 V ESP32', 10.5, 'middle', C['v5e'], 'bold')
+line([(915, 1018), (903, 1018)], C['gnd'], 2); gnd(901, 1018, 'end')
+line([(1080, 1018), (1095, 1018)], C['gnd'], 2); gnd(1097, 1018)
+text(1000, 1050, 'CV: 5,0 V en vacío, antes de conectar el ESP32', 10, 'middle', '#555', italic=True)
+text(1000, 1064, 'CC al máximo · la 3.ª perilla solo mueve los LEDs', 10, 'middle', '#555', italic=True)
 text(420, 984, 'TX → RX', 9.5, 'middle', '#555', italic=True)
 text(420, 1024, 'RX ← TX', 9.5, 'middle', '#555', italic=True)
 
 # ---------- leyenda ----------
-box(790, 950, 490, 158, '', None, fill='#fff')
-text(805, 970, 'Colores de cable', 12.5, weight='bold')
-items = [('3V3', C['v33']), ('5V del USB', C['v5']), ('12 V', C['v12']), ('5 V motor', C['v5m']),
-         ('SCL', C['scl']), ('SDA', C['sda']), ('ITR', C['itr']), ('LED', C['led']), ('Motores', C['mot']), ('UART', C['uart'])]
+LY = 1095 - 950
+box(790, 950 + LY, 490, 170, '', None, fill='#fff')
+text(805, 970 + LY, 'Colores de cable', 12.5, weight='bold')
+items = [('3V3', C['v33']), ('5V del USB', C['v5']), ('12 V', C['v12']),
+         ('SCL', C['scl']), ('SDA', C['sda']), ('ITR', C['itr']), ('LED', C['led']), ('Motores', C['mot']), ('UART', C['uart']), ('5 V ESP32', C['v5e'])]
 for i, (n, col) in enumerate(items):
-    x = 805 + (i % 5) * 95; y = 988 + (i // 5) * 18
+    x = 805 + (i % 5) * 95; y = 988 + LY + (i // 5) * 18
     line([(x, y - 4), (x + 22, y - 4)], col, 4); text(x + 27, y, n, 10.5)
-notas = ['Todas las tierras al mismo riel GND: Nucleo, adaptador −, A4988, ULN2003, LM317, ITR y TSL.',
+notas = ['Todas las tierras al mismo riel GND: Nucleo, adaptador −, A4988, ULN2003, LM317 del LED, ITR y TSL.',
          'Nunca llevas 12 V ni 5 V a un pin de señal de la Nucleo. Los pull-ups de los ITR van a 3V3.',
          'El motor del A4988 se conecta y desconecta solo con los 12 V apagados.',
-         'J6 (USB-SERIAL): pin 2 PC6, pin 3 PC7, pin 4 GND. El pin 1 no tiene rótulo: mídelo antes de usarlo.']
-for i, n in enumerate(notas): text(805, 1036 + 16 * i, n, 10.5)
+         'J6 (USB-SERIAL): pin 2 PC6, pin 3 PC7, pin 4 GND. El pin 1 no tiene rótulo: mídelo antes de usarlo.',
+         'ESP32: 5 V por VIN desde el LM2596 o por su USB, nunca los dos a la vez. Apagado: suelta PC6.']
+for i, n in enumerate(notas): text(805, 1032 + LY + 16 * i, n, 10.5)
 
 svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
        f'font-family="Segoe UI, Arial, sans-serif"><rect width="{W}" height="{H}" fill="#fff"/>' + ''.join(out) + '</svg>')

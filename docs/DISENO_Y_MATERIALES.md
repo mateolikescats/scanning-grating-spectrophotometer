@@ -1,6 +1,6 @@
 # Diseño, materiales y dudas: espectrofotómetro de barrido
 
-Estado al **12-dic-2026**. Entrega: **miércoles 16-dic-2026**.
+Estado al **12-dic-2026**. Taller V: **jueves 17 o viernes 18-dic-2026**; Instrumentación Virtual: 16-dic (por confirmar).
 
 - Modelo 3D: [modelo3d.html](../hardware/modelo3d.html). Es un solo archivo, sin internet, con selector de plan A/B.
 - STL y su generador: [stl/](../hardware/stl/).
@@ -95,7 +95,7 @@ Las `10` y `11` son copias exactas del thing 2543293. **`Race.stl` ya no se impr
 
 **Regenerar:** cambia los valores en [hardware/stl/generar_stl.py](../hardware/stl/generar_stl.py) y corre `python hardware/stl/generar_stl.py`. Se rehacen los STL y el `modelo3d.html`.
 
-**Rendijas de 0,5 mm:** dos mitades de cuchilla pegadas en los rebajes. Usa como separador una galga o 2 hojas de papel de 80 g (~0,2 mm).
+**Rendijas de 0,5 mm:** dos mitades de cuchilla pegadas en los rebajes. Usa como separador una galga de 0,5 mm o 5 hojas de papel de 80 g (~0,1 mm cada una). Retira el separador cuando seque el pegamento.
 
 ## 4. Motor del carrusel: QH4-4276 / STP-42D166
 
@@ -116,7 +116,7 @@ Datos de los vendedores: **híbrido de 1,8° (200 pasos/vuelta), bipolar de 4 hi
 
 | Estado | Ítems |
 |---|---|
-| **Tienes** | Caja de MDF, piezas amarilla y naranja, rejilla en el PVC, lupa Ø40 (plan B), TSL2561, 28BYJ-48 de 5 V con ULN2003 (barrido), motor STP-42D166, OLED 0,96" (week-11), Nucleo-F411RE, ESP32 DevKit V4, cubetas |
+| **Tienes** | Caja de MDF, piezas amarilla y naranja, rejilla en el PVC, lupa Ø40 (plan B), TSL2561, 28BYJ-48 de 5 V con ULN2003 (barrido), motor STP-42D166, OLED 1,3" (SH1106), Nucleo-F411RE, ESP32 DevKit V4, cubetas |
 | **Compras (I+D)** | Segundo TSL2561, A4988, adaptador de 12 V, LEDs de 10 mm, LM317 ×2 (LED y 5 V del 28BYJ-48), 2N2222, ITR9608 ×3: ~39.000 COP (COMPRA §1) |
 | **Ferretería** | M3 × 10 y × 16 con tuercas (~14), 4 M3 × 6 avellanados, 3 prisioneros M3 × 5, cuchillas, pintura o cartulina negra mate |
 | **Laboratorio** | Colorantes (E133, E102, E129), agua destilada, jeringas |
