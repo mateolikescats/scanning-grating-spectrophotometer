@@ -47,14 +47,23 @@ int tsl_set_timing(uint8_t gain16, uint8_t integ)
     s_gain16 = gain16 ? 1u : 0u;
     s_integ  = integ > 2u ? 2u : integ;
     int r1 = apply_timing(TSL_MAIN);
-    int r2 = apply_timing(TSL_REF);
-    return r1 ? r1 : r2;
+    (void)apply_timing(TSL_REF);    /* la referencia es opcional (haz simple); si vuelve, tsl_read la reconfigura */
+    return r1;
 }
 
 int tsl_read(uint8_t addr, uint16_t *ch0, uint16_t *ch1)
 {
     uint8_t b[2];
-    int r = i2c_read_reg(addr, CMD | WORD | R_DATA0, b, 2);
+    /* Si el sensor perdió la alimentación, vuelve apagado (CONTROL = 0) y entrega 0 sin dar error.
+     * Se revisa en cada lectura y se reenciende solo, sin reiniciar la Nucleo. */
+    int r = i2c_read_reg(addr, CMD | R_CTRL, b, 1);
+    if (r) return r;
+    if ((b[0] & 3u) != 3u) {
+        if ((r = write_reg(addr, R_CTRL, 0x03u)) != 0) return r;
+        if ((r = apply_timing(addr)) != 0) return r;
+        return TSL_REINIT;
+    }
+    r = i2c_read_reg(addr, CMD | WORD | R_DATA0, b, 2);
     if (r) return r;
     *ch0 = (uint16_t)(b[0] | (b[1] << 8));
     if (ch1) {

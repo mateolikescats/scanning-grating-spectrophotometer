@@ -10,6 +10,8 @@
 #define TSL_REF   0x29u   /* referencia junto al LED (ADDR a GND) */
 
 int      tsl_init(uint8_t addr, uint8_t *id);         /* enciende y aplica ganancia/tiempo */
+#define TSL_REINIT (-3)   /* el sensor estaba apagado (perdió la alimentación): se reencendió, la lectura no vale */
+
 int      tsl_read(uint8_t addr, uint16_t *ch0, uint16_t *ch1);
 int      tsl_set_timing(uint8_t gain16, uint8_t integ); /* integ: 0=13,7 ms 1=101 ms 2=402 ms */
 uint32_t tsl_integ_ms(void);

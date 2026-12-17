@@ -35,6 +35,7 @@ static uint16_t s_S, s_S1, s_R, s_R1;          /* última lectura (CH0 y CH1) */
 static float    s_dark_S, s_dark_R;
 static float    s_blank_S, s_blank_R;
 static uint8_t  s_have_dark, s_have_blank;
+static uint8_t  s_dark_ref, s_blank_ref;       /* había referencia al medir DARK / BLANK */
 static int32_t  s_A_milli = INT32_MIN;         /* última absorbancia x 1000 */
 static char     s_msg[22] = "listo";
 static uint32_t s_t_stream, s_t_oled, s_t_oled_retry;
@@ -56,14 +57,30 @@ static void led_set(int on)
 /* Tiempo para que el sensor entregue una integración completa con la luz nueva. */
 static void settle(void) { delay_ms(2u * tsl_integ_ms() + 30u); }
 
+/*
+ * Lee los dos sensores. El principal es obligatorio; la referencia es opcional: si no responde,
+ * R = 0 y se trabaja en haz simple (ABS usa solo S). El aviso de la referencia sale solo cuando
+ * cambia de estado, para no llenar el STREAM de errores.
+ */
 static int read_both(void)
 {
+    static uint8_t ref_was_ok = 1;
     int r1 = tsl_read(TSL_MAIN, &s_S, &s_S1);
     int r2 = tsl_read(TSL_REF,  &s_R, &s_R1);
     s_ok_main = (r1 == 0); s_ok_ref = (r2 == 0);
-    if (r1) { uart_printf("ERR I2C 0x%02X (%d)\n", TSL_MAIN, r1); set_msg("ERR sensor 0x39"); }
-    if (r2) { uart_printf("ERR I2C 0x%02X (%d)\n", TSL_REF,  r2); set_msg("ERR sensor 0x29"); }
-    return (r1 || r2) ? -1 : 0;
+    if (r1 == TSL_REINIT) { uart_printf("ERR sensor 0x%02X estaba apagado: reencendido, mide otra vez\n", TSL_MAIN); set_msg("0x39 reencendido"); }
+    else if (r1)          { uart_printf("ERR I2C 0x%02X (%d)\n", TSL_MAIN, r1); set_msg("ERR sensor 0x39"); }
+    if (r2) {
+        s_R = 0; s_R1 = 0;
+        if (ref_was_ok) {
+            uart_printf("AVISO referencia 0x%02X no responde (%d): haz simple, R=0\n", TSL_REF, r2);
+            set_msg("sin ref: haz simple");
+        }
+    } else if (!ref_was_ok) {
+        uart_printf("OK referencia 0x%02X de vuelta\n", TSL_REF);
+    }
+    ref_was_ok = (r2 == 0);
+    return r1 ? -1 : 0;
 }
 
 static int lambda_to_hs(float nm, int32_t *hs)
@@ -124,7 +141,7 @@ static void cmd_dark(void)
     uint8_t was = s_led;
     led_set(0); settle();
     if (read_both() == 0) {
-        s_dark_S = s_S; s_dark_R = s_R; s_have_dark = 1;
+        s_dark_S = s_S; s_dark_R = s_R; s_have_dark = 1; s_dark_ref = s_ok_ref;
         uart_printf("OK DARK S=%u R=%u\n", s_S, s_R);
         set_msg("oscuridad ok");
     }
@@ -135,7 +152,7 @@ static void cmd_blank(void)
 {
     led_set(1); settle();
     if (read_both() == 0) {
-        s_blank_S = s_S; s_blank_R = s_R; s_have_blank = 1;
+        s_blank_S = s_S; s_blank_R = s_R; s_have_blank = 1; s_blank_ref = s_ok_ref;
         uart_printf("OK BLANK S=%u R=%u%s\n", s_S, s_R, (s_S >= tsl_full_scale()) ? " SAT" : "");
         set_msg("blanco ok");
     }
@@ -147,13 +164,15 @@ static void cmd_abs(void)
     if (!s_have_dark || !s_have_blank) { uart_write("ERR falta DARK o BLANK\n"); return; }
     if (!s_led) { led_set(1); settle(); }
     if (read_both()) return;
+    /* Doble haz solo si hubo referencia en DARK, BLANK y ahora; si no, haz simple (solo S). */
+    int dual = s_ok_ref && s_dark_ref && s_blank_ref;
     float s  = (float)s_S - s_dark_S,       r  = (float)s_R - s_dark_R;
     float s0 = s_blank_S - s_dark_S,        r0 = s_blank_R - s_dark_R;
-    if (s <= 0.0f || r <= 0.0f || s0 <= 0.0f || r0 <= 0.0f) { uart_write("ERR señal <= oscuridad\n"); return; }
-    float A = -log10f((s / r) / (s0 / r0));
+    if (s <= 0.0f || s0 <= 0.0f || (dual && (r <= 0.0f || r0 <= 0.0f))) { uart_write("ERR senal <= oscuridad (el LED no llega al sensor)\n"); return; }
+    float A = dual ? -log10f((s / r) / (s0 / r0)) : -log10f(s / s0);
     s_A_milli = lroundf(A * 1000.0f);
     fmt3(a, sizeof a, A);
-    uart_printf("OK A=%s S=%u R=%u\n", a, s_S, s_R);
+    uart_printf("OK A=%s S=%u R=%u%s\n", a, s_S, s_R, dual ? "" : " SIMPLE");
     set_msg("absorbancia ok");
 }
 
@@ -211,6 +230,7 @@ static void cmd_help(void)
         "  LED ON|OFF | READ | STREAM ON|OFF\n"
         "  DARK | BLANK | ABS\n"
         "  HOME [CAR|SW] | CAR n (1-6) | LAMBDA nm | SCAN a b p\n"
+        "  ZERO SW (orden 0 aqui) | ZERO CAR (cubeta 1 aqui): sin ITR\n"
         "  CSTEP n (pasos carrusel) | SSTEP n (medios pasos barrido) | RELEASE\n"
         "  GAIN 1|16 | INTEG 14|101|402\n"
         "  SET MMPS x | SET Y0 mm | SET N lineas/mm | SET CAROFF pasos\n");
@@ -251,6 +271,11 @@ void app_command(const char *line)
         int r;
         if (!strcasecmp(a1, "CAR") || !*a1) { set_msg("homing carrusel"); oled_status(); r = car_home(); report_motor("HOME CAR", r); }
         if (!strcasecmp(a1, "SW")  || !*a1) { set_msg("homing barrido");  oled_status(); r = sw_home();  report_motor("HOME SW", r); }
+    }
+    else if (IS("ZERO")) {                       /* respaldo sin ITR: fija la posición actual como origen */
+        if      (!strcasecmp(a1, "SW"))  { sw_set_zero();  uart_write("OK ZERO SW (orden 0 aqui)\n");  set_msg("cero barrido manual"); }
+        else if (!strcasecmp(a1, "CAR")) { car_set_zero(); uart_write("OK ZERO CAR (cubeta 1 aqui)\n"); set_msg("cero carrusel manual"); }
+        else uart_write("ERR ZERO SW|CAR\n");
     }
     else if (IS("CAR")) {
         int n = atoi(a1);
@@ -294,6 +319,16 @@ void app_command(const char *line)
     else if (IS("I2CSCAN")) {
         uart_write("OK I2CSCAN:");
         for (uint8_t a = 0x08; a < 0x78; a++) if (i2c_probe(a) == 0) uart_printf(" 0x%02X", a);
+        uart_write("\n");
+    }
+    else if (IS("I2CR")) {                       /* diagnóstico: I2CR addr cmd n (hex, hex, 1..4) */
+        if (argc < 4) { uart_write("ERR I2CR addr cmd n (ej. I2CR 39 8A 1)\n"); return; }
+        uint8_t ad = (uint8_t)strtol(a1, 0, 16), rg = (uint8_t)strtol(argv[2], 0, 16), d[4] = { 0 };
+        int n = atoi(argv[3]); if (n < 1) n = 1; if (n > 4) n = 4;
+        int r = i2c_read_reg(ad, rg, d, (uint16_t)n);
+        if (r) { extern volatile uint8_t g_i2c_stage; uart_printf("ERR I2CR (%d) etapa %u\n", r, g_i2c_stage); return; }
+        uart_write("OK I2CR:");
+        for (int i = 0; i < n; i++) uart_printf(" %02X", d[i]);
         uart_write("\n");
     }
     else if (IS("CAL") || IS("RUN")) uart_write("ERR todavia no implementado\n");

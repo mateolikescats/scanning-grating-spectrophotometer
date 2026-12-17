@@ -26,7 +26,7 @@ static volatile int32_t s_pos;           /* pasos absolutos, 0 = flanco de la ba
 static volatile int32_t s_total, s_done;
 static volatile int8_t  s_dir;
 static volatile uint8_t s_busy, s_homing, s_homed;
-static volatile uint32_t s_fmax;
+static volatile uint32_t s_fmax, s_f0;      /* frecuencia de crucero y de arranque de la rampa */
 static int s_cuv;
 
 static void set_freq(uint32_t f)
@@ -78,7 +78,8 @@ void TIM2_IRQHandler(void)
     int32_t left = s_total - s_done;                    /* pasos que faltan */
     if (left < k) k = left;
     if (k > RAMP) k = RAMP;
-    set_freq(F_START + (uint32_t)((s_fmax - F_START) * (uint32_t)k / (uint32_t)RAMP));
+    /* s_f0 <= s_fmax siempre (ver start), así que la resta no se desborda */
+    set_freq(s_f0 + (s_fmax - s_f0) * (uint32_t)k / (uint32_t)RAMP);
 }
 
 /* Lo llama la interrupción EXTI0 (flanco de subida del ITR del carrusel). */
@@ -101,8 +102,9 @@ static void start(int32_t steps, uint32_t fmax)
     s_total = (steps > 0) ? steps : -steps;
     s_done  = 0;
     s_fmax  = fmax;
+    s_f0    = (fmax < F_START) ? fmax : F_START;   /* homing (F_HOME < F_START): velocidad constante */
     s_busy  = 1;
-    set_freq(F_START);
+    set_freq(s_f0);
     TIM2->EGR = TIM_EGR_UG;                             /* carga ARR/CCR3 ya (sin interrupción, URS = 1) */
     TIM2->CNT = 0;
     TIM2->CR1 |= TIM_CR1_CEN;
@@ -168,6 +170,14 @@ int car_goto_cuvette(int n)
     s_pos = ((s_pos % CAR_SPR) + CAR_SPR) % CAR_SPR;
     if (r == 0) s_cuv = n;
     return r;
+}
+
+/* Respaldo del ITR: el usuario dejó la cubeta 1 frente al haz; desde aquí se cuentan las demás. */
+void car_set_zero(void)
+{
+    s_pos   = ((g_car_offset % CAR_SPR) + CAR_SPR) % CAR_SPR;   /* = posición de la cubeta 1 */
+    s_homed = 1;
+    s_cuv   = 1;
 }
 
 void car_release(void)

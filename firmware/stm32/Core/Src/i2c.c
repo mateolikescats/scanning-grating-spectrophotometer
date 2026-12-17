@@ -139,17 +139,22 @@ int i2c_write(uint8_t addr, const uint8_t *d, uint16_t n)
  *   n = 2: POS = 1 y ACK = 0 antes de limpiar ADDR, esperar BTF, STOP, leer 2.
  *   n > 2: leer hasta que queden 3; BTF, ACK = 0, leer; BTF, STOP, leer 2.
  */
+volatile uint8_t g_i2c_stage;   /* diagnóstico: 1 dir+W, 2 registro, 3 dir+R, 4 datos */
+
 int i2c_read_reg(uint8_t addr, uint8_t reg, uint8_t *d, uint16_t n)
 {
     int r;
     if (n == 0u) return I2C_OK;
     if ((r = wait_idle()) != I2C_OK) return fail(r);
 
+    g_i2c_stage = 1;
     if ((r = start(addr, 0)) != I2C_OK) return fail(r);
     clear_addr();
+    g_i2c_stage = 2;
     if ((r = wait_sr1(I2C_SR1_TXE)) != I2C_OK) return fail(r);
     I2C1->DR = reg;
     if ((r = wait_sr1(I2C_SR1_BTF)) != I2C_OK) return fail(r);
+    g_i2c_stage = 3;
 
     if (n == 1u) {
         if ((r = start(addr, 1)) != I2C_OK) return fail(r);

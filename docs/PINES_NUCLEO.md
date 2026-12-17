@@ -1,6 +1,6 @@
 # Pines, relojes y conexiones de la Nucleo-F411RE
 
-Versión del 12-dic-2026. Este archivo reemplaza la tabla de pines de COMPRA_Y_MONTAJE §2. Los AF salen de la tabla "Alternate function mapping" del datasheet del STM32F411xE (DS10314). Los registros están en el manual de referencia RM0383.
+Versión del 17-dic-2026 (28BYJ-48 a 12 V, puente L/H del GY-2561, referencia opcional, `ZERO` sin ITR). Este archivo reemplaza la tabla de pines de COMPRA_Y_MONTAJE §2. Los AF salen de la tabla "Alternate function mapping" del datasheet del STM32F411xE (DS10314). Los registros están en el manual de referencia RM0383.
 
 **Criterio general:** la Nucleo va montada en tu tarjeta (`Breadboard_NucleoSTM_v3_rev2`) y todo se saca de sus conectores. Cada módulo usa pines **seguidos en el mismo conector**, para que entre con un solo grupo de Dupont. Todas las señales son de 3,3 V. Ningún pin de la Nucleo recibe 5 V ni 12 V.
 
@@ -77,16 +77,18 @@ En negrita, los que usa el espectrofotómetro.
 
 | Módulo | Alimentación | Señales | Nota |
 |---|---|---|---|
-| TSL2561 principal (GY-2561) | 3V3 de J2 | SCL, SDA. ADDR al aire → 0x39 | INT sin conectar (se lee por sondeo) |
-| TSL2561 de referencia | 3V3 | SCL, SDA. ADDR a GND → 0x29 | En los rieles de la carcasa del LED (`04`) |
+| TSL2561 principal (GY-2561) | VCC **directo al pin 3V3** de la Nucleo (mide 3,3 V en el módulo) | SCL, SDA. Puente de dirección **sin soldar** → 0x39 | Pines del módulo: VCC · GND · SCL · SDA · INT. **INT sin conectar** (se lee por sondeo). El GY-2561 no trae pin ADDR: la dirección se elige con el puente de 3 almohadillas marcado **L / H** junto al chip |
+| TSL2561 de referencia | VCC directo a 3V3 | SCL, SDA. Puente **centro–L** soldado → 0x29 | En los rieles de la carcasa del LED (`04`). Centro–H daría 0x49, que el firmware no usa. **Es opcional:** si no responde, el firmware sigue en haz simple (R = 0) |
 | OLED 1,3" | 3V3 | SCL, SDA → 0x3C (algunas traen 0x3D) | Salida obligatoria para Taller V. Casi siempre usa **SH1106**, no SSD1306: el driver de la de 0,96" no sirve tal cual. Revisa el orden de los pines en la serigrafía: en muchas de 1,3" VCC y GND vienen al revés |
 | A4988 | VDD a 3V3. VMOT a 12 V con 100 µF / 25 V pegado a sus pines | STEP, DIR, EN. RESET unido a SLEEP. MS1–MS3 fijos con puentes a 3V3 o a GND según el micropaso | Identifica las dos bobinas del motor con el multímetro (los pares de hilos con continuidad) antes de conectar 1A/1B y 2A/2B |
-| ULN2003 + 28BYJ-48 | "+" a los 5 V del LM317 con disipador. "−" a GND | IN1–IN4 | Con 3,3 V en la entrada basta (ver V_I(on) en el datasheet del ULN2003) |
+| ULN2003 + 28BYJ-48 | **"+" directo a 12 V** (el motor es la versión de **12 V**: 114 Ω por fase, ~105 mA). "−" a GND. Ya no se usa el LM317 de 5 V | IN1–IN4 | Con 3,3 V en la entrada basta (ver V_I(on) en el datasheet del ULN2003). Los 4 LED rojos de la placa marcan la bobina activa: parpadean mientras gira y se apagan en reposo (el firmware suelta las bobinas) |
 | ESP32 (Virtual) | 5V/VIN desde el **LM2596 (HW-155)** a 5,0 V, alimentado de los 12 V. Nunca a la vez que su USB | RX2 (GPIO16) ← PC6, TX2 (GPIO17) → PC7, GND a J6-4 | En el HW-155: CV a 5,0 V **en vacío** antes de conectarlo, CC al máximo; la 3.ª perilla solo mueve los LEDs de carga. Ya trae 220 µF en la salida. Si el ESP32 está apagado, suelta PC6 |
-| ITR9608 (×2) | LED: +5V de J2 con 220 Ω | Colector con pull-up de 10 kΩ **a 3V3** → pin; emisor a GND | El pull-up va a 3V3, no a 5 V: así el pin nunca ve más de 3,3 V |
+| ITR9608 (×2) | LED: +5V de J2 con 220 Ω | Colector con pull-up de 10 kΩ **a 3V3** → pin; emisor a GND | El pull-up va a 3V3, no a 5 V: así el pin nunca ve más de 3,3 V. Sin el ITR cableado, el pin lee 1 (bandera adentro) y `HOME` falla: usa `ZERO SW` con el sensor sobre el orden 0 y `ZERO CAR` con la cubeta 1 en el haz |
 | LED de medición | 12 V → LM317 como fuente de corriente → LED → colector del 2N2222; emisor a GND | Base desde PC4 con 1 kΩ | **R_set = 68 Ω** (1/4 W) entre OUT y ADJ: ~18 mA para un LED blanco de 10 mm de 20 mA. Al LM317 le quedan ~7,4 V y disipa ~0,14 W, sin disipador. Con 1 kΩ en la base, el 2N2222 queda saturado (β forzada ≈ 7) |
 
-**Tierra común:** GND de la Nucleo, el negativo del adaptador de 12 V, el A4988, el ULN2003, los dos LM317, el LM2596 y el ESP32. La Nucleo se alimenta por USB desde el PC; el adaptador de 12 V no va a ningún pin de la Nucleo.
+**Alimentación de los sensores (lección del 17-dic):** si el VCC de un TSL2561 no llega bien a 3V3, el chip se alimenta débilmente por SDA/SCL. Así responde al `I2CSCAN` y marca ~3,1 V, pero se reinicia cada vez que empieza a medir (`ERR sensor 0x39 estaba apagado`). Lleva su VCC directo al pin 3V3, sin pasar por filas con resistencias.
+
+**Tierra común:** GND de la Nucleo, el negativo del adaptador de 12 V, el A4988, el ULN2003, el LM317 del LED, el LM2596 y el ESP32. La Nucleo se alimenta por USB desde el PC; el adaptador de 12 V no va a ningún pin de la Nucleo.
 
 **Pull-ups del I2C:** cada GY-2561 y el OLED suelen traer los suyos (4,7–10 kΩ). Con los 3 en paralelo quedan unos 2–3 kΩ, que está bien. Compruébalo: sin alimentar, mide la resistencia entre SDA y VCC de cada módulo. Si alguno no la trae y el total queda por encima de ~10 kΩ, pon 4,7 kΩ a 3V3.
 
@@ -111,8 +113,8 @@ flowchart LR
     V5["+5V · J2 (del USB)"]
   end
 
-  I2C ---|"I2C 100 kHz"| TSLM["TSL2561 principal<br/>0x39, ADDR al aire"]
-  I2C --- TSLR["TSL2561 referencia<br/>0x29, ADDR a GND"]
+  I2C ---|"I2C 100 kHz"| TSLM["TSL2561 principal<br/>0x39, puente L/H sin soldar"]
+  I2C --- TSLR["TSL2561 referencia (opcional)<br/>0x29, puente centro-L"]
   I2C --- OLED["OLED 1,3\" 0x3C (SH1106)"]
   V33 --- TSLM
   V33 --- TSLR
@@ -135,8 +137,7 @@ flowchart LR
   LM1 --> LED["LED de medición"]
   LED --> Q1
   Q1 --> GND(("GND común"))
-  PSU -->|"12 V"| LM2["LM317 a 5 V con disipador"]
-  LM2 -->|"5 V"| ULN
+  PSU -->|"12 V directo"| ULN
 
   UART1 -.-|"fase 2"| ESP["ESP32 RX2/TX2"]
   PSU -->|"12 V"| BUCK["LM2596 HW-155 a 5,0 V"]
@@ -147,7 +148,7 @@ flowchart LR
 
 **En el banco (ahora):**
 - Una protoboard de 400 puntos para todo lo de 3,3 V: los dos TSL2561, los pull-ups de los ITR y el 2N2222. Un riel a 3V3 y el otro a GND.
-- El A4988 y los dos LM317 en otra protoboard pequeña o en el otro extremo, con su riel de 12 V. Marca ese riel con cinta roja: un Dupont de 12 V en el riel de 3V3 quema los sensores.
+- El A4988 y el LM317 del LED en otra protoboard pequeña o en el otro extremo, con su riel de 12 V. Marca ese riel con cinta roja: un Dupont de 12 V en el riel de 3V3 quema los sensores.
 - Colores: rojo 12 V, naranja 5 V, amarillo 3V3, negro GND, verde/azul I2C. Con Dupont hembra-macho desde los conectores de la tarjeta.
 
 **En la caja (después):**

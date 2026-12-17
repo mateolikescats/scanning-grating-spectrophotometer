@@ -18,6 +18,7 @@ int     car_home(void);                  /* 0 = ok, <0 = no encontró la bandera
 int     car_goto_cuvette(int n);         /* 1..6; exige homing                 */
 int     car_move_rel(int32_t steps);     /* prueba: N pasos (signo = sentido)  */
 void    car_release(void);               /* EN = 1: bobinas sueltas            */
+void    car_set_zero(void);              /* sin ITR: la cubeta 1 está en el haz */
 int32_t car_pos(void);
 int     car_homed(void);
 int     car_cuvette(void);               /* 0 = desconocida                    */
@@ -31,6 +32,7 @@ int     sw_home(void);
 int     sw_goto(int32_t hs);             /* medios pasos absolutos, llegando siempre desde abajo */
 int     sw_move_rel(int32_t hs);         /* prueba: N medios pasos sin límites */
 void    sw_release(void);                /* IN1-IN4 = 0 */
+void    sw_set_zero(void);               /* sin ITR: el sensor está en el orden 0 */
 int32_t sw_pos(void);
 int     sw_homed(void);
 

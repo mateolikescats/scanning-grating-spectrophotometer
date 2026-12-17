@@ -127,10 +127,22 @@ const char *uart_getline(void)
     return l ? l : port_line(&s_p6);
 }
 
-int uart_abort_requested(void)
+/* Vacía lo recibido; cuenta como tecla cualquier byte que no sea '\r' o '\n'. Así el '\n'
+ * que queda de un "\r\n" (panel o ESP32) no detiene un SCAN recién empezado. */
+static int drain_keys(port_t *p)
 {
     int hit = 0;
-    if (s_p2.tail != s_p2.head) { s_p2.tail = s_p2.head; hit = 1; }
-    if (s_p6.tail != s_p6.head) { s_p6.tail = s_p6.head; hit = 1; }
+    while (p->tail != p->head) {
+        uint8_t c = p->buf[p->tail];
+        p->tail = (uint16_t)((p->tail + 1u) & (RXBUF - 1u));
+        if (c != '\r' && c != '\n') hit = 1;
+    }
     return hit;
+}
+
+int uart_abort_requested(void)
+{
+    int h2 = drain_keys(&s_p2);
+    int h6 = drain_keys(&s_p6);
+    return h2 || h6;
 }

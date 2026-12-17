@@ -137,5 +137,12 @@ int sw_home(void)
 }
 
 void    sw_release(void) { stop(); }
+/* Respaldo del ITR: el usuario dejó el sensor sobre el orden 0; esta posición pasa a ser 0. */
+void sw_set_zero(void)
+{
+    s_pos   = 0;
+    s_homed = 1;
+}
+
 int32_t sw_pos(void)     { return s_pos; }
 int     sw_homed(void)   { return s_homed; }
