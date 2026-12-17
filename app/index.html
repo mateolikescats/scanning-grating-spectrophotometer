@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Espectrofotómetro</title>
+<meta name="theme-color" content="#1d5fa8">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Espectrofotómetro</h1>
+  <div class="badges">
+    <span id="bBroker" class="badge off">broker</span>
+    <span id="bEquipo" class="badge off">equipo</span>
+  </div>
+</header>
+
+<main>
+  <!-- Conexión -->
+  <section id="secConn" class="card">
+    <h2>Conexión</h2>
+    <div id="connForm">
+      <label>Servidor (Cluster URL de HiveMQ)
+        <input id="cHost" placeholder="xxxxxxxx.s1.eu.hivemq.cloud" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <div class="row">
+        <label>Puerto WSS <input id="cPort" type="number" value="8884"></label>
+        <label>Tópico base <input id="cBase" value="espectro" autocapitalize="off"></label>
+      </div>
+      <label>Usuario <input id="cUser" autocomplete="username" autocapitalize="off"></label>
+      <label>Contraseña <input id="cPass" type="password" autocomplete="current-password"></label>
+      <label class="chk"><input id="cRemember" type="checkbox"> Recordar en este celular</label>
+      <div class="btns">
+        <button id="btnConnect" class="primary">Conectar</button>
+        <button id="btnDemo">Modo demo (sin equipo)</button>
+      </div>
+    </div>
+    <div id="connInfo" hidden>
+      <p id="connText"></p>
+      <div class="btns"><button id="btnDisconnect">Desconectar</button></div>
+    </div>
+    <p id="connMsg" class="msg"></p>
+  </section>
+
+  <div id="work" class="disabled">
+    <!-- 1. Preparar -->
+    <section class="card step" id="st1">
+      <h2><span class="num">1</span> Preparar</h2>
+      <p class="hint">Lleva los dos motores a su referencia y elige la longitud de onda de medida.</p>
+      <div class="btns"><button data-act="home" class="primary">HOME</button></div>
+      <div class="row">
+        <label>λ de medida (nm) <input id="inLambda" type="number" step="1" placeholder="p. ej. 520"></label>
+        <div class="btns end"><button data-act="lambda">Ir a λ</button></div>
+      </div>
+      <p class="out" id="o1"></p>
+    </section>
+
+    <!-- 2. Oscuridad -->
+    <section class="card step" id="st2">
+      <h2><span class="num">2</span> Oscuridad</h2>
+      <p class="hint">Apaga el LED y mide la luz parásita (D).</p>
+      <div class="btns"><button data-act="dark" class="primary">DARK</button></div>
+      <p class="out" id="o2"></p>
+    </section>
+
+    <!-- 3. Blanco -->
+    <section class="card step" id="st3">
+      <h2><span class="num">3</span> Blanco</h2>
+      <p class="hint">Pon el solvente en la cubeta del blanco. Lleva el carrusel a esa cubeta y mide S₀ y R₀.</p>
+      <div class="row">
+        <label>Cubeta del blanco
+          <select id="inBlankCuv"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
+        <div class="btns end"><button data-act="blank" class="primary">CAR + BLANK</button></div>
+      </div>
+      <p class="out" id="o3"></p>
+    </section>
+
+    <!-- 4. Muestras -->
+    <section class="card step" id="st4">
+      <h2><span class="num">4</span> Muestras</h2>
+      <p class="hint">Para cada cubeta: CAR n → ABS. El resultado queda en el historial.</p>
+      <table class="cuv">
+        <thead><tr><th></th><th>Cubeta</th><th>Nombre</th><th>A</th><th></th></tr></thead>
+        <tbody id="cuvBody"></tbody>
+      </table>
+      <div class="btns"><button data-act="measureAll" class="primary">Medir las marcadas</button></div>
+      <p class="out" id="o4"></p>
+    </section>
+
+    <!-- 5. Espectro -->
+    <section class="card step" id="st5">
+      <h2><span class="num">5</span> Espectro <small>(opcional)</small></h2>
+      <p class="hint">Barre primero el blanco y luego la muestra: la app calcula A(λ) con la oscuridad del paso 2.</p>
+      <div class="row3">
+        <label>Desde (nm) <input id="sA" type="number" value="400"></label>
+        <label>Hasta (nm) <input id="sB" type="number" value="700"></label>
+        <label>Paso (nm) <input id="sP" type="number" value="10"></label>
+      </div>
+      <div class="row">
+        <label>Cubeta
+          <select id="sCuv"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
+        <label>Mostrar
+          <select id="sView"><option value="A">Absorbancia</option><option value="SR">Cuentas S y R</option></select></label>
+      </div>
+      <div class="btns">
+        <button data-act="scanBlank">Barrer blanco</button>
+        <button data-act="scanSample" class="primary">Barrer muestra</button>
+        <button id="btnStop" class="danger" disabled>Detener</button>
+      </div>
+      <canvas id="chart" width="900" height="480"></canvas>
+      <div class="btns"><button data-act="scanCsv">Exportar espectro (CSV)</button></div>
+      <p class="out" id="o5"></p>
+    </section>
+
+    <!-- Historial -->
+    <section class="card">
+      <h2>Historial de la sesión</h2>
+      <div class="tablewrap">
+        <table class="hist">
+          <thead><tr><th>Hora</th><th>Cub.</th><th>Nombre</th><th>λ (nm)</th><th>A</th><th>S</th><th>R</th></tr></thead>
+          <tbody id="histBody"></tbody>
+        </table>
+      </div>
+      <div class="btns">
+        <button id="btnCsv" class="primary">Exportar CSV</button>
+        <button id="btnClear">Nueva sesión</button>
+      </div>
+    </section>
+
+    <!-- Consola -->
+    <section class="card">
+      <h2>Consola</h2>
+      <div class="row">
+        <input id="inCmd" placeholder="Comando (HELP, STATUS, LED ON, ...)" autocapitalize="characters" autocomplete="off">
+        <div class="btns end"><button id="btnSend">Enviar</button></div>
+      </div>
+      <div class="btns small">
+        <button data-cmd="STATUS">STATUS</button>
+        <button data-cmd="READ">READ</button>
+        <button data-cmd="LED ON">LED ON</button>
+        <button data-cmd="LED OFF">LED OFF</button>
+        <button data-cmd="RELEASE">RELEASE</button>
+        <button data-cmd="ESP INFO">ESP INFO</button>
+      </div>
+      <pre id="log"></pre>
+    </section>
+  </div>
+</main>
+
+<div id="busy" hidden><span id="busyText">Trabajando…</span></div>
+
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -29,3 +29,6 @@ __pycache__/
 
 # privado: historial completo de la conversación (queda solo en local)
 docs/historial/
+
+# ESP32: credenciales locales (usa firmware/esp32/secrets.example.h como plantilla)
+firmware/esp32/secrets.h
