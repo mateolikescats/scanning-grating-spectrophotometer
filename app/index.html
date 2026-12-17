@@ -24,10 +24,9 @@
   <section id="secConn" class="card">
     <h2>Conexión</h2>
     <div id="connForm">
-      <label>Servidor (Cluster URL de HiveMQ)
-        <input id="cHost" placeholder="xxxxxxxx.s1.eu.hivemq.cloud" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <p class="hint">Conéctate a la red Wi-Fi <b>Espectro-XXXX</b> del equipo (o a la misma red que él) y abre esta app desde el equipo: http://192.168.4.1</p>
       <div class="row">
-        <label>Puerto WSS <input id="cPort" type="number" value="8884"></label>
+        <label>Equipo (IP o nombre) <input id="cHost" value="192.168.4.1" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
         <label>Tópico base <input id="cBase" value="espectro" autocapitalize="off"></label>
       </div>
       <label>Usuario <input id="cUser" autocomplete="username" autocapitalize="off"></label>
@@ -152,7 +151,6 @@
 
 <div id="busy" hidden><span id="busyText">Trabajando…</span></div>
 
-<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

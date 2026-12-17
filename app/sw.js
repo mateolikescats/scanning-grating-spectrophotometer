@@ -1,11 +1,10 @@
 // Service worker: guarda la app para que abra rápido e instalable. Sube VERSION al cambiar archivos.
-const VERSION = 'espectro-v1';
+const VERSION = 'espectro-v3';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
-const CDN = 'https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js';
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION)
-    .then((c) => c.addAll(SHELL).then(() => c.add(CDN).catch(() => {})))
+    .then((c) => c.addAll(SHELL))
     .then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {

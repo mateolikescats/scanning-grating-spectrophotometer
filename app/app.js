@@ -31,34 +31,98 @@ function onLine(line) {
 
 function setBadge(id, on, text) { const b = $(id); b.classList.toggle('on', on); if (text) b.textContent = text; }
 
+/* Cliente MQTT 3.1.1 mínimo sobre WebSocket (QoS 0), para el broker del ESP32. Sin librerías. */
+class MiniMqtt {
+  constructor(url, { username, password, clientId, keepalive = 20 }) {
+    Object.assign(this, { url, username, password, clientId, keepalive });
+    this.onconnect = this.onmessage = this.onclose = this.onerror = () => {};
+    this.closing = false; this.buf = new Uint8Array(0); this.pid = 1;
+    this.enc = new TextEncoder(); this.dec = new TextDecoder();
+    this.open();
+  }
+  open() {
+    let ws;
+    try { ws = new WebSocket(this.url, ['mqtt']); } catch (e) { this.onerror(e.message); return; }
+    this.ws = ws; ws.binaryType = 'arraybuffer'; this.buf = new Uint8Array(0);
+    ws.onopen = () => {
+      const s = (x) => this.str(x);
+      const flags = 0x02 | (this.username ? 0x80 : 0) | (this.password ? 0x40 : 0);
+      const vh = [...s('MQTT'), 4, flags, this.keepalive >> 8, this.keepalive & 255];
+      const pl = [...s(this.clientId), ...(this.username ? s(this.username) : []), ...(this.password ? s(this.password) : [])];
+      this.packet(0x10, [...vh, ...pl]);
+    };
+    ws.onmessage = (ev) => { this.feed(new Uint8Array(ev.data)); };
+    ws.onerror = () => this.onerror('no se pudo abrir ' + this.url);
+    ws.onclose = () => {
+      clearInterval(this.ping); this.onclose();
+      if (!this.closing) this.retry = setTimeout(() => this.open(), 3000);
+    };
+  }
+  str(x) { const b = this.enc.encode(x); return [b.length >> 8, b.length & 255, ...b]; }
+  packet(h, body) {
+    const len = []; let n = body.length;
+    do { let d = n % 128; n = Math.floor(n / 128); if (n) d |= 128; len.push(d); } while (n);
+    if (this.ws && this.ws.readyState === 1) this.ws.send(new Uint8Array([h, ...len, ...body]));
+  }
+  feed(chunk) {
+    const b = new Uint8Array(this.buf.length + chunk.length); b.set(this.buf); b.set(chunk, this.buf.length);
+    let i = 0;
+    for (;;) {
+      if (b.length - i < 2) break;
+      let len = 0, mul = 1, j = i + 1, d;
+      do { if (j >= b.length) { j = -1; break; } d = b[j++]; len += (d & 127) * mul; mul *= 128; } while (d & 128);
+      if (j < 0 || j + len > b.length) break;
+      this.handle(b[i], b.subarray(j, j + len)); i = j + len;
+    }
+    this.buf = b.slice(i);
+  }
+  handle(h, p) {
+    const type = h >> 4;
+    if (type === 2) {                                   // CONNACK
+      if (p[1] !== 0) { this.closing = true; this.onerror(p[1] === 4 || p[1] === 5 ? 'auth' : 'rechazado ' + p[1]); this.ws.close(); return; }
+      this.ping = setInterval(() => this.packet(0xC0, []), this.keepalive * 1000 * 0.6);
+      this.onconnect();
+    } else if (type === 3) {                            // PUBLISH
+      const tl = (p[0] << 8) | p[1], topic = this.dec.decode(p.subarray(2, 2 + tl));
+      const qos = (h >> 1) & 3, start = 2 + tl + (qos ? 2 : 0);
+      if (qos === 1) this.packet(0x40, [p[2 + tl], p[3 + tl]]);   // PUBACK
+      this.onmessage(topic, this.dec.decode(p.subarray(start)));
+    }
+  }
+  subscribe(topics) {
+    const id = this.pid++ & 0xffff || 1;
+    this.packet(0x82, [id >> 8, id & 255, ...topics.flatMap((t) => [...this.str(t), 0])]);
+  }
+  publish(topic, msg) { this.packet(0x30, [...this.str(topic), ...this.enc.encode(msg)]); }
+  end() { this.closing = true; clearTimeout(this.retry); clearInterval(this.ping); if (this.ws) { this.packet(0xE0, []); this.ws.close(); } }
+}
+
+let beatTimer = null;
 function connectMqtt(cfg) {
-  if (typeof mqtt === 'undefined') { $('connMsg').textContent = 'No cargó la librería MQTT (¿sin internet?).'; return; }
-  const url = `wss://${cfg.host}:${cfg.port}/mqtt`;
+  const url = `ws://${cfg.host}:81/`;
   const T = { cmd: `${cfg.base}/cmd`, resp: `${cfg.base}/resp`, estado: `${cfg.base}/estado` };
-  $('connMsg').textContent = 'Conectando…';
-  const c = mqtt.connect(url, {
-    username: cfg.user, password: cfg.pass, protocolVersion: 4, clean: true,
-    clientId: 'app-' + Math.random().toString(16).slice(2, 10), reconnectPeriod: 4000, connectTimeout: 12000,
-  });
-  c.on('connect', () => {
+  $('connMsg').textContent = 'Conectando a ' + url + '…';
+  const c = new MiniMqtt(url, { username: cfg.user, password: cfg.pass, clientId: 'app-' + Math.random().toString(16).slice(2, 10) });
+  c.onconnect = () => {
     setBadge('bBroker', true);
     $('connMsg').textContent = '';
-    c.subscribe([T.resp, T.estado], { qos: 0 });
-    showConnected(`Conectado a ${cfg.host} · tópico «${cfg.base}»`);
-  });
-  c.on('message', (topic, payload) => {
-    const s = payload.toString();
-    if (topic === T.estado) { equipoOnline = s === 'online'; setBadge('bEquipo', equipoOnline); log(`[equipo ${s}]`, 'sys'); }
-    else if (topic === T.resp) onLine(s);
-  });
-  c.on('close', () => setBadge('bBroker', false));
-  c.on('offline', () => setBadge('bBroker', false));
-  c.on('error', (e) => {
-    const m = String(e && e.message || e);
-    $('connMsg').textContent = 'Error: ' + m;
-    if (/auth|Not authorized|Bad user/i.test(m)) { c.end(true); disconnect(); $('connMsg').textContent = 'Usuario o contraseña incorrectos.'; }
-  });
-  link = { send: (cmd) => c.publish(T.cmd, cmd, { qos: 0 }), close: () => c.end(true), demo: false };
+    c.subscribe([T.resp, T.estado]);
+    showConnected(`Conectado al broker del ESP32 (${cfg.host}) · tópico «${cfg.base}»`);
+  };
+  c.onmessage = (topic, s) => {
+    if (topic === T.estado) {
+      if (!equipoOnline) log('[equipo en línea]', 'sys');
+      equipoOnline = true; setBadge('bEquipo', true);
+      clearTimeout(beatTimer);
+      beatTimer = setTimeout(() => { equipoOnline = false; setBadge('bEquipo', false); }, 12000);
+    } else if (topic === T.resp) onLine(s);
+  };
+  c.onclose = () => { setBadge('bBroker', false); setBadge('bEquipo', false); equipoOnline = false; };
+  c.onerror = (m) => {
+    if (m === 'auth') { disconnect(); $('connMsg').textContent = 'Usuario o contraseña del broker incorrectos.'; }
+    else $('connMsg').textContent = 'Sin conexión con el equipo (' + m + '). ¿Estás en su red Wi-Fi? Reintentando…';
+  };
+  link = { send: (cmd) => c.publish(T.cmd, cmd), close: () => c.end(), demo: false };
 }
 
 /* Simulador de la Nucleo para probar la app sin equipo. */
@@ -428,22 +492,29 @@ function log(text, cls) {
 }
 
 function readCfg() {
-  return { host: $('cHost').value.trim().replace(/^\w+:\/\//, '').replace(/[/:].*$/, ''), port: Number($('cPort').value) || 8884,
+  return { host: $('cHost').value.trim().replace(/^\w+:\/\//, '').replace(/[/:].*$/, ''),
            base: $('cBase').value.trim() || 'espectro', user: $('cUser').value.trim(), pass: $('cPass').value,
            remember: $('cRemember').checked };
 }
 
+/* Servida por el ESP32 (http://192.168.4.1, http://espectro.local o su IP): el broker está en el mismo equipo. */
+const fromEsp = location.protocol === 'http:' && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+
 function init() {
   try {
     const c = JSON.parse(localStorage.getItem(LS_CFG)) || {};
-    for (const [k, id] of [['host', 'cHost'], ['port', 'cPort'], ['base', 'cBase'], ['user', 'cUser'], ['pass', 'cPass']]) if (c[k]) $(id).value = c[k];
+    for (const [k, id] of [['host', 'cHost'], ['base', 'cBase'], ['user', 'cUser'], ['pass', 'cPass']]) if (c[k]) $(id).value = c[k];
     $('cRemember').checked = !!c.remember;
   } catch { /* sin configuración guardada */ }
+  if (fromEsp) $('cHost').value = location.hostname;
+  if (location.protocol === 'https:') {
+    $('connMsg').textContent = 'Esta copia (HTTPS) sirve para el modo demo. Para usar el equipo, conéctate a su red Wi-Fi y abre http://192.168.4.1';
+  }
 
   $('btnConnect').onclick = () => {
     const cfg = readCfg();
-    if (!cfg.host || !cfg.user || !cfg.pass) { $('connMsg').textContent = 'Llena servidor, usuario y contraseña.'; return; }
-    localStorage.setItem(LS_CFG, JSON.stringify(cfg.remember ? cfg : { host: cfg.host, port: cfg.port, base: cfg.base }));
+    if (!cfg.host || !cfg.user || !cfg.pass) { $('connMsg').textContent = 'Llena equipo, usuario y contraseña.'; return; }
+    localStorage.setItem(LS_CFG, JSON.stringify(cfg.remember ? cfg : { host: cfg.host, base: cfg.base, user: cfg.user }));
     connectMqtt(cfg);
   };
   $('btnDemo').onclick = () => { $('connMsg').textContent = ''; connectDemo(); };
